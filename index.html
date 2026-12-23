@@ -197,6 +197,17 @@
   <div id="stamp" role="status"></div>
   <div id="total"></div>
   <div id="fields"></div>
+  <h2>Event brief</h2>
+  <label
+    >Sponsor tool<input
+      id="b-sponsor"
+      placeholder=".............................."
+  /></label>
+  <label>Event requirements (optional)<textarea id="b-req"></textarea></label>
+  <label
+    >Judging rubric with weights (optional)<textarea id="b-rub"></textarea>
+  </label>
+  <p><button id="b-make">Turn brief into checks</button></p>
   <h2>Let an AI check it</h2>
   <p>
     Gemini scans a public GitHub repo (on your Vercel copy). Codex checks the
@@ -213,15 +224,13 @@
   <p id="msg" role="status"></p>
   <div id="list"></div>
   <h2>Your own checks</h2>
-  <p>Add one, or paste event rules and let Gemini write them.</p>
+  <p>Add one below.</p>
   <input
     id="rule"
     aria-label="New check"
     placeholder=".............................."
   />
   <button id="add">Add check</button>
-  <label>Event rules<textarea id="rules"></textarea></label>
-  <button id="make">Write checks with Gemini</button>
   <p><button id="reset">Clear this checklist</button></p>
 </main>
 <script>
@@ -317,7 +326,19 @@
     ["must", "Words or points that must appear"],
     ["fn", "Vital sponsor function, contract or API"],
   ];
-  const blank = (base) => ({ base, f: {}, m: {}, p: {}, r: [], n: 0 });
+  const blank = (base) => ({
+    base,
+    f: {},
+    m: {},
+    p: {},
+    q: {},
+    r: [],
+    n: 0,
+    b: {},
+    g: {},
+    gb: "",
+    t: {},
+  });
   let D = { cur: "Submission 1", lists: { "Submission 1": blank(true) } };
   try {
     const saved = JSON.parse(localStorage.getItem("ledger2")),
@@ -333,6 +354,14 @@
         n: old.r.length,
       };
   } catch (e) {}
+  for (const k in D.lists) {
+    const L = D.lists[k];
+    L.b = L.b || {};
+    L.g = L.g || {};
+    L.gb = L.gb || "";
+    L.t = L.t || {};
+    L.q = L.q || {};
+  }
   let S = D.lists[D.cur];
   const save = () => {
     try {
@@ -359,20 +388,28 @@
           })),
         }))
       : []
-    ).concat({ n: "E", t: "Your own checks", items: S.r });
+    ).concat(
+      { n: "R", t: "Event requirements", items: S.g.req || [] },
+      { n: "J", t: "Judging rubric", items: S.g.rub || [] },
+      { n: "E", t: "Your own checks", items: S.r },
+    );
   const all = () => sections().flatMap((s) => s.items);
   let heads = {};
   function score() {
     let pass = 0,
       fail = 0,
       open = 0,
-      gate = false;
+      gate = false,
+      answered = 0,
+      total = 0;
     for (const s of sections()) {
       let p = 0,
         n = 0;
       for (const i of s.items) {
         const v = S.m[i.id];
         if (v === "N") continue;
+        total++;
+        if (v === "P" || v === "F") answered++;
         n++;
         if (v === "P") {
           p++;
@@ -384,11 +421,14 @@
       }
       if (heads[s.n]) heads[s.n].textContent = p + "/" + n;
     }
-    const verdict = gate
-      ? "Rejected"
-      : fail || open || !pass
-        ? "Not ready"
-        : "Ready";
+    const untouched = !S.t.scanned && !S.t.codex && answered < total;
+    const verdict = untouched
+      ? "Not audited"
+      : gate
+        ? "Rejected"
+        : fail || open || !pass
+          ? "Not ready"
+          : "Ready";
     $("stamp").textContent = verdict;
     $("stamp").className = verdict === "Ready" ? "ready" : "";
     $("total").textContent =
@@ -409,6 +449,9 @@
         save();
       };
     }
+    $("b-sponsor").value = S.b.sponsor || "";
+    $("b-req").value = S.b.requirements || "";
+    $("b-rub").value = S.b.rubric || "";
     const list = $("list");
     list.textContent = "";
     heads = {};
@@ -426,6 +469,13 @@
         box.type = "checkbox";
         box.checked = S.m[i.id] === "P";
         el("span", i.text + (i.you ? " (you)" : ""), l);
+        if (S.q[i.id] && (S.q[i.id].file || S.q[i.id].quote))
+          el(
+            "div",
+            (S.q[i.id].file ? S.q[i.id].file + ": " : "") +
+              (S.q[i.id].quote ? '"' + S.q[i.id].quote + '"' : ""),
+            d,
+          );
         const warn = el(
           "div",
           S.m[i.id] === "F" ? "Failed. Fix it, then tick or rescan." : "",
@@ -471,6 +521,9 @@
   function brief() {
     let t =
       "Audit this local repo ruthlessly. Do not edit any file. First read only the code and say what the app does, then compare it with my pitch and the README. A comment, README claim or unused import is not evidence. Look for mocks by reading the main flow.\n\n";
+    t += "Sponsor tool: " + (S.b.sponsor || "(not given)") + "\n";
+    t += "Event requirements: " + (S.b.requirements || "(not given)") + "\n";
+    t += "Judging rubric: " + (S.b.rubric || "(not given)") + "\n";
     for (const [k, label] of FIELDS)
       t += label + ": " + (S.f[k] || "(not given)") + "\n";
     t +=
@@ -486,7 +539,10 @@
       if (r) n++;
       if (i.you && !(r && r[0] === "FAIL")) continue;
       S.m[i.id] = r && r[0] === "PASS" ? "P" : r && r[0] === "FAIL" ? "F" : "";
-      S.p[i.id] = r ? r[1] : "";
+      S.p[i.id] = r ? r[1] || "" : "";
+      if (r && (r[2] || r[3]))
+        S.q[i.id] = { file: r[2] || "", quote: r[3] || "" };
+      else delete S.q[i.id];
     }
     save();
     draw();
@@ -578,18 +634,46 @@
   $("scan").onclick = async () => {
     const list = S;
     const btn = $("scan");
+    for (const [v, name] of [
+      [S.f.repo, "repo link"],
+      [S.f.pitch, "core pitch"],
+      [S.b.sponsor, "sponsor tool"],
+      [S.f.fn, "vital function"],
+    ])
+      if (!String(v || "").trim())
+        return say("Fill in the " + name + " first.");
     btn.disabled = true;
     try {
-      const j = await ask({ mode: "audit", fields: S.f, checks: all() });
+      if (
+        S.gb !== JSON.stringify([S.b.sponsor, S.b.requirements, S.b.rubric])
+      ) {
+        const g = await ask({ mode: "make", brief: S.b });
+        if (S !== list) return say("You switched checklists. Scan again.");
+        rebuild(g);
+      }
+      const j = await ask({
+        mode: "audit",
+        fields: { ...S.f, sponsor: S.b.sponsor },
+        brief: S.b,
+        checks: all(),
+      });
       if (S !== list) return say("You switched checklists. Scan again.");
       S.f.commit = j.commit;
+      S.t.scanned = true;
       const n = take(
-        Object.fromEntries(j.results.map((x) => [x.id, [x.status, x.note]])),
+        Object.fromEntries(
+          j.results.map((x) => [x.id, [x.status, x.note, x.file, x.quote]]),
+        ),
       );
       say(
         n +
           " checks judged." +
-          (j.skipped ? " " + j.skipped + " files were too big to read." : ""),
+          (j.skipped && j.skipped.length
+            ? " " +
+              j.skipped.length +
+              " files were skipped: " +
+              j.skipped.join(", ")
+            : ""),
       );
     } catch (e) {
       say(e.message);
@@ -598,17 +682,47 @@
     }
   };
   const addCheck = (text) => S.r.push({ id: "E." + ++S.n, text });
-  $("make").onclick = async () => {
+  function rebuild(j) {
+    for (const id in S.m)
+      if (/^[RJ]\./.test(id)) {
+        delete S.m[id];
+        delete S.p[id];
+        delete S.q[id];
+      }
+    S.g = {
+      req: (j.requirements || []).map((text, i) => ({
+        id: "R." + (i + 1),
+        text,
+      })),
+      rub: (j.rubric || []).map((text, i) => ({ id: "J." + (i + 1), text })),
+    };
+    S.gb = JSON.stringify([S.b.sponsor, S.b.requirements, S.b.rubric]);
+    S.t.scanned = false;
+    S.t.codex = false;
+    save();
+    draw();
+  }
+  $("b-make").onclick = async () => {
     const list = S;
-    const btn = $("make");
+    const btn = $("b-make");
     btn.disabled = true;
     try {
-      const j = await ask({ mode: "make", text: $("rules").value });
+      if (
+        !String(S.b.sponsor || "").trim() &&
+        !String(S.b.requirements || "").trim() &&
+        !String(S.b.rubric || "").trim()
+      )
+        return say("Fill in the brief first.");
+      const j = await ask({ mode: "make", brief: S.b });
       if (S !== list) return say("You switched checklists. Try again.");
-      j.checks.forEach(addCheck);
-      save();
-      draw();
-      say(j.checks.length + " checks added. Remove any that are wrong.");
+      rebuild(j);
+      say(
+        "Brief checks rebuilt. " +
+          S.g.req.length +
+          " requirements, " +
+          S.g.rub.length +
+          " rubric lines.",
+      );
     } catch (e) {
       say(e.message);
     } finally {
@@ -626,17 +740,35 @@
     }
   };
   $("apply").onclick = () => {
+    const box = $("reply").value;
+    if (box.trim() && box.trim().includes(brief().trim().slice(0, 80)))
+      return say(
+        "That looks like your copied instructions, not a Codex answer. Tick nothing.",
+      );
     const found = {};
-    for (const line of $("reply").value.split("\n")) {
+    for (const line of box.split("\n")) {
       const m = line.match(
-        /^\W*([0-5E]\.\d+)\W*\|\W*(PASS|FAIL|CAN.?T VERIFY)\W*\|?\s*(.*?)\s*\|?$/i,
+        /^\W*([0-5RJE]\.\d+)\W*\|\W*(PASS|FAIL|CAN.?T VERIFY)\W*\|?\s*(.*?)\s*\|?$/i,
       );
       if (m) found[m[1]] = [m[2].toUpperCase(), m[3]];
     }
     if (!Object.keys(found).length)
       return say("No result lines found in that answer.");
+    S.t.codex = true;
     say(take(found) + " checks filled in.");
   };
+  for (const id of ["b-sponsor", "b-req", "b-rub"])
+    $(id).oninput = () => {
+      S.b = S.b || {};
+      S.b[
+        id === "b-sponsor"
+          ? "sponsor"
+          : id === "b-req"
+            ? "requirements"
+            : "rubric"
+      ] = $(id).value;
+      save();
+    };
   $("add").onclick = () => {
     const v = $("rule").value.trim();
     if (!v) return;
