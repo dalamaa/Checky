@@ -1,0 +1,677 @@
+<!doctype html><meta charset="utf-8" />
+<title>Submission Ledger</title>
+<meta
+  name="claude:search"
+  content="A vintage ledger checklist for auditing a hackathon submission. Mark each check pass, fail or unverified, write the proof, copy an audit brief for a coding agent and paste its results back for a verdict."
+/>
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+<link
+  href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Courier+Prime:wght@400;700&display=swap"
+  rel="stylesheet"
+/>
+<style>
+  :root {
+    --paper: #e3e8d5;
+    --ink: #1d2a48;
+    --red: #a3342c;
+    --rule: #9db0a0;
+    --ok: #2f6040;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #17211d;
+      --ink: #e2e4cf;
+      --red: #ee8175;
+      --rule: #40564a;
+      --ok: #8fcfa0;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #17211d;
+    --ink: #e2e4cf;
+    --red: #ee8175;
+    --rule: #40564a;
+    --ok: #8fcfa0;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font:
+      15px/1.5 "Courier Prime",
+      Courier,
+      monospace;
+  }
+  main {
+    max-width: 46rem;
+    margin: auto;
+    padding: 1.5rem 1rem 4rem 1.6rem;
+    border-left: 4px double var(--red);
+    min-height: 100vh;
+  }
+  h1,
+  h2 {
+    font-family: "IM Fell English SC", Georgia, serif;
+    font-weight: 400;
+    margin: 0.2em 0;
+  }
+  h1 {
+    font-size: 2.4rem;
+  }
+  h2 {
+    font-size: 1.5rem;
+    border-bottom: 3px double var(--ink);
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+  input,
+  textarea {
+    width: 100%;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    border: 0;
+    border-bottom: 2px dotted var(--rule);
+    padding: 0.3rem 0;
+  }
+  textarea {
+    border: 1px solid var(--rule);
+    padding: 0.5rem;
+    min-height: 7rem;
+  }
+  label {
+    display: block;
+    margin-top: 0.6rem;
+  }
+  .item {
+    border-bottom: 1px solid var(--rule);
+    padding: 0.7rem 0;
+  }
+  .boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: none;
+    border: 1.5px solid var(--ink);
+    padding: 0.25rem 0.7rem;
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  button.f[aria-pressed="true"] {
+    background: var(--red);
+    border-color: var(--red);
+  }
+  button.p[aria-pressed="true"] {
+    background: var(--ok);
+    border-color: var(--ok);
+  }
+  :focus-visible {
+    outline: 3px solid var(--red);
+    outline-offset: 2px;
+  }
+  .warn {
+    color: var(--red);
+  }
+  #stamp {
+    display: inline-block;
+    font:
+      2rem "IM Fell English SC",
+      Georgia,
+      serif;
+    color: var(--red);
+    border: 4px double;
+    padding: 0.1rem 1rem;
+    transform: rotate(-4deg);
+    margin: 0.8rem 0;
+  }
+  #stamp.ready {
+    color: var(--ok);
+  }
+  select {
+    font: inherit;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    padding: 0.3rem;
+    width: 100%;
+  }
+  .tick {
+    display: flex;
+    gap: 0.7rem;
+    cursor: pointer;
+    margin: 0;
+  }
+  .tick input {
+    appearance: none;
+    flex: none;
+    width: 1.4rem;
+    height: 1.4rem;
+    border: 2px solid var(--ink);
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+  }
+  .tick input:checked::after {
+    content: "✓";
+    font-size: 1.3rem;
+    color: var(--ok);
+  }
+  .item.failed input[type="checkbox"] {
+    border-color: var(--red);
+  }
+</style>
+<main>
+  <h1>Submission Ledger</h1>
+  <p>
+    Tap a square to tick it. Tick only what you have proof for. An AI can never
+    tick the “you” checks.
+  </p>
+  <label>Checklist<select id="pick"></select></label>
+  <p>
+    <button id="newfull">New submission</button>
+    <button id="newblank">New blank checklist</button>
+  </p>
+  <div id="stamp" role="status"></div>
+  <div id="total"></div>
+  <div id="fields"></div>
+  <h2>Let an AI check it</h2>
+  <p>
+    Gemini scans a public GitHub repo (on your Vercel copy). Codex checks the
+    folder on your computer: copy the instructions, paste them into Codex, then
+    paste its answer here.
+  </p>
+  <label>App password<input id="pass" type="password" /></label>
+  <p>
+    <button id="scan">Scan with Gemini</button>
+    <button id="copy">Copy instructions for Codex</button>
+  </p>
+  <label>Codex’s answer<textarea id="reply"></textarea></label>
+  <button id="apply">Tick from Codex’s answer</button>
+  <p id="msg" role="status"></p>
+  <div id="list"></div>
+  <h2>Your own checks</h2>
+  <p>Add one, or paste event rules and let Gemini write them.</p>
+  <input
+    id="rule"
+    aria-label="New check"
+    placeholder=".............................."
+  />
+  <button id="add">Add check</button>
+  <label>Event rules<textarea id="rules"></textarea></label>
+  <button id="make">Write checks with Gemini</button>
+  <p><button id="reset">Clear this checklist</button></p>
+</main>
+<script>
+  const SECTIONS = [
+    [
+      "0",
+      "Match gate",
+      [
+        "The README says the same thing as your sentence above.",
+        "The app really does it, from start to finish.",
+        "Every feature the README claims works in the app.",
+        "*The demo video shows that same job.",
+        "The named sponsor function is what makes it happen.",
+        "Nothing was dropped, swapped or added without your approval.",
+        "Your core pitch appears unchanged at the top of the README.",
+        "Every must-have point is in the README and clearly explained.",
+      ],
+    ],
+    [
+      "1",
+      "Intention and scope",
+      [
+        "One sentence says who it helps, what they can do and what pain it removes.",
+        "Every must-have feature is built.",
+        "No extra feature pulls attention from the main job.",
+      ],
+    ],
+    [
+      "2",
+      "Sponsor tech integration",
+      [
+        "The app runs the vital function you named, not just any part of the sponsor’s tool.",
+        "Clicking the main button runs that function.",
+        "*Removing it breaks the app’s main job.",
+        "What shows on screen comes from its real response.",
+        "No mocks, fake data, pretend runs or fallbacks.",
+        "*A real receipt exists on testnet, mainnet or the sponsor’s dashboard.",
+        "The README links to that receipt and the exact code.",
+      ],
+    ],
+    [
+      "3",
+      "Working product",
+      [
+        "*A stranger finishes the main flow without help.",
+        "*“Try it” works with a throwaway wallet or demo account on the real service.",
+        "*A fresh copy runs using only the README steps.",
+        "When something fails, the screen says what went wrong.",
+        "“Success” shows only after real confirmation.",
+        "*Protection is shown before, during and after (N/A if not relevant).",
+      ],
+    ],
+    [
+      "4",
+      "README readiness",
+      [
+        "The first two lines make the purpose clear.",
+        "*Someone new can explain it after 20 seconds.",
+        "It opens with what sets the build apart.",
+        "It covers the problem, who it’s for and why you built it.",
+        "No excuses, hedging words or apologies.",
+        "No hype or unexplained jargon.",
+        "It shows where the sponsor tool fits and how deep it goes.",
+        "It explains key choices and trade-offs plainly.",
+        "Each setup step gives the command and what you should see.",
+        "The judge guide says what to click, expect and verify.",
+        "Every feature and button named exists under that name.",
+        "Every main feature in the app is described.",
+        "*Setup commands, settings and links work with the latest code.",
+        "No old plans, removed features or “coming soon” claims.",
+      ],
+    ],
+    [
+      "5",
+      "Submission readiness",
+      [
+        "No passwords or private keys in the repo or its history.",
+        ".env.example lists every setting needed to run the app.",
+        "*Judges can open the repo and the live app.",
+        "*The video matches the app as it works now.",
+        "*The video is within the time limit and shows the sponsor tool working.",
+        "*The project meets eligibility rules, including when it was built.",
+        "*Borrowed code, templates and AI use are declared as required.",
+        "*The live app and test funds will last through judging.",
+        "*It is submitted before the deadline, with time to spare.",
+      ],
+    ],
+  ];
+  const FIELDS = [
+    ["repo", "GitHub repo link"],
+    ["commit", "Commit checked"],
+    ["pitch", "Core pitch: my app helps ___ do ___ so they can ___, using ___"],
+    ["must", "Words or points that must appear"],
+    ["fn", "Vital sponsor function, contract or API"],
+  ];
+  const blank = (base) => ({ base, f: {}, m: {}, p: {}, r: [], n: 0 });
+  let D = { cur: "Submission 1", lists: { "Submission 1": blank(true) } };
+  try {
+    const saved = JSON.parse(localStorage.getItem("ledger2")),
+      old = JSON.parse(localStorage.getItem("ledger"));
+    if (saved) D = saved;
+    else if (old)
+      D.lists[D.cur] = {
+        base: true,
+        f: old.f,
+        m: old.m,
+        p: old.p,
+        r: old.r.map((text, i) => ({ id: "E." + (i + 1), text })),
+        n: old.r.length,
+      };
+  } catch (e) {}
+  let S = D.lists[D.cur];
+  const save = () => {
+    try {
+      localStorage.setItem("ledger2", JSON.stringify(D));
+    } catch (e) {}
+  };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, text, parent) => {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    parent && parent.append(n);
+    return n;
+  };
+  const say = (t) => ($("msg").textContent = t);
+  const sections = () =>
+    (S.base
+      ? SECTIONS.map(([n, t, items]) => ({
+          n,
+          t,
+          items: items.map((x, i) => ({
+            id: n + "." + (i + 1),
+            you: x[0] === "*",
+            text: x.replace(/^\*/, ""),
+          })),
+        }))
+      : []
+    ).concat({ n: "E", t: "Your own checks", items: S.r });
+  const all = () => sections().flatMap((s) => s.items);
+  let heads = {};
+  function score() {
+    let pass = 0,
+      fail = 0,
+      open = 0,
+      gate = false;
+    for (const s of sections()) {
+      let p = 0,
+        n = 0;
+      for (const i of s.items) {
+        const v = S.m[i.id];
+        if (v === "N") continue;
+        n++;
+        if (v === "P") {
+          p++;
+          pass++;
+        } else if (v === "F") {
+          fail++;
+          if (s.n === "0") gate = true;
+        } else open++;
+      }
+      if (heads[s.n]) heads[s.n].textContent = p + "/" + n;
+    }
+    const verdict = gate
+      ? "Rejected"
+      : fail || open || !pass
+        ? "Not ready"
+        : "Ready";
+    $("stamp").textContent = verdict;
+    $("stamp").className = verdict === "Ready" ? "ready" : "";
+    $("total").textContent =
+      pass + " pass, " + fail + " fail, " + open + " can’t verify";
+  }
+  function draw() {
+    S = D.lists[D.cur];
+    $("pick").textContent = "";
+    for (const name in D.lists) el("option", name, $("pick"));
+    $("pick").value = D.cur;
+    $("fields").textContent = "";
+    for (const [k, label] of FIELDS) {
+      const x = el("input", null, el("label", label, $("fields")));
+      x.value = S.f[k] || "";
+      x.placeholder = "..............................";
+      x.oninput = () => {
+        S.f[k] = x.value;
+        save();
+      };
+    }
+    const list = $("list");
+    list.textContent = "";
+    heads = {};
+    for (const s of sections()) {
+      if (!s.items.length) continue;
+      const h = el("h2", null, list);
+      el("span", s.t, h);
+      heads[s.n] = el("span", "", h);
+      for (const i of s.items) {
+        const d = el("div", null, list);
+        d.className = "item" + (S.m[i.id] === "F" ? " failed" : "");
+        const l = el("label", null, d);
+        l.className = "tick";
+        const box = el("input", null, l);
+        box.type = "checkbox";
+        box.checked = S.m[i.id] === "P";
+        el("span", i.text + (i.you ? " (you)" : ""), l);
+        const warn = el(
+          "div",
+          S.m[i.id] === "F" ? "Failed. Fix it, then tick or rescan." : "",
+          d,
+        );
+        warn.className = "warn";
+        const proof = el("input", null, d);
+        proof.value = S.p[i.id] || "";
+        proof.placeholder = "Proof or fix ..............................";
+        proof.setAttribute("aria-label", "Proof for " + i.text);
+        box.onchange = () => {
+          S.m[i.id] = box.checked ? "P" : "";
+          warn.textContent = "";
+          d.className = "item";
+          save();
+          score();
+        };
+        proof.oninput = () => {
+          S.p[i.id] = proof.value;
+          save();
+        };
+        const small = (label, fn) =>
+          (el("button", label, d).onclick = () => {
+            fn();
+            save();
+            draw();
+          });
+        if (S.base && i.id === "3.6")
+          small(
+            S.m[i.id] === "N" ? "Make it count again" : "Not relevant",
+            () => (S.m[i.id] = S.m[i.id] === "N" ? "" : "N"),
+          );
+        if (s.n === "E")
+          small("Remove", () => {
+            S.r = S.r.filter((x) => x.id !== i.id);
+            delete S.m[i.id];
+            delete S.p[i.id];
+          });
+      }
+    }
+    score();
+  }
+  function brief() {
+    let t =
+      "Audit this local repo ruthlessly. Do not edit any file. First read only the code and say what the app does, then compare it with my pitch and the README. A comment, README claim or unused import is not evidence. Look for mocks by reading the main flow.\n\n";
+    for (const [k, label] of FIELDS)
+      t += label + ": " + (S.f[k] || "(not given)") + "\n";
+    t +=
+      "\nReply with one line per check: ID | PASS or FAIL or CANT VERIFY | evidence or fix\nPASS needs a file and line or command output. (human) checks can only be FAIL or CANT VERIFY.\n\n";
+    for (const i of all())
+      t += i.id + " " + i.text + (i.you ? " (human)" : "") + "\n";
+    return t;
+  }
+  function take(results) {
+    let n = 0;
+    for (const i of all()) {
+      const r = results[i.id];
+      if (r) n++;
+      if (i.you && !(r && r[0] === "FAIL")) continue;
+      S.m[i.id] = r && r[0] === "PASS" ? "P" : r && r[0] === "FAIL" ? "F" : "";
+      S.p[i.id] = r ? r[1] : "";
+    }
+    save();
+    draw();
+    return n;
+  }
+  const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function fetchOnce(body) {
+    let r;
+    try {
+      r = await fetch("api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, password: $("pass").value }),
+      });
+    } catch (e) {
+      return { network: e };
+    }
+    const raw = await r.text();
+    let j = {};
+    if (raw) {
+      try {
+        j = JSON.parse(raw);
+      } catch (e) {
+        if (r.status === 404)
+          throw new Error("Gemini only works on your Vercel copy.");
+        if (r.ok) throw new Error("The server sent a bad reply.");
+      }
+    }
+    if (r.ok && !j.error) return { j };
+    const service = j.service || "The server";
+    if (j.status === 403 && j.rateLimitReset) {
+      const t = new Date(j.rateLimitReset * 1000).toLocaleTimeString();
+      throw new Error("GitHub rate limit reached. Resets at " + t + ".");
+    }
+    const ra = j.retryAfter ? parseInt(j.retryAfter, 10) * 1000 : 0;
+    const msg = j.error || j.message || "Request failed (" + r.status + ").";
+    if (RETRYABLE.has(r.status) && ra <= 20000)
+      return { retry: true, service, ra, msg };
+    if (RETRYABLE.has(r.status))
+      return {
+        retry: false,
+        msg:
+          service + " is busy. Try again after " + j.retryAfter + " seconds.",
+      };
+    return { retry: false, msg };
+  }
+  async function ask(body) {
+    say("Working…");
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const res = await fetchOnce(body);
+      if (res.j) return res.j;
+      if (res.network) {
+        const w = [0, 2000, 4000, 8000][attempt] + Math.random() * 300;
+        say(
+          "The server did not answer. Retry " +
+            attempt +
+            " of 3 in " +
+            Math.round(w / 1000) +
+            "s...",
+        );
+        await sleep(w);
+        continue;
+      }
+      if (res.retry) {
+        const w = [0, 2000, 4000, 8000][attempt] + Math.random() * 300;
+        const wait = Math.max(w, res.ra);
+        say(
+          res.service +
+            " is busy. Retry " +
+            attempt +
+            " of 3 in " +
+            Math.round(wait / 1000) +
+            "s...",
+        );
+        await sleep(wait);
+        continue;
+      }
+      throw new Error(res.msg);
+    }
+    const last = await fetchOnce(body);
+    if (last.j) return last.j;
+    throw new Error(
+      (last.network && (last.network.message || "Network error.")) ||
+        last.msg ||
+        "Request failed.",
+    );
+  }
+  $("scan").onclick = async () => {
+    const list = S;
+    const btn = $("scan");
+    btn.disabled = true;
+    try {
+      const j = await ask({ mode: "audit", fields: S.f, checks: all() });
+      if (S !== list) return say("You switched checklists. Scan again.");
+      S.f.commit = j.commit;
+      const n = take(
+        Object.fromEntries(j.results.map((x) => [x.id, [x.status, x.note]])),
+      );
+      say(
+        n +
+          " checks judged." +
+          (j.skipped ? " " + j.skipped + " files were too big to read." : ""),
+      );
+    } catch (e) {
+      say(e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  const addCheck = (text) => S.r.push({ id: "E." + ++S.n, text });
+  $("make").onclick = async () => {
+    const list = S;
+    const btn = $("make");
+    btn.disabled = true;
+    try {
+      const j = await ask({ mode: "make", text: $("rules").value });
+      if (S !== list) return say("You switched checklists. Try again.");
+      j.checks.forEach(addCheck);
+      save();
+      draw();
+      say(j.checks.length + " checks added. Remove any that are wrong.");
+    } catch (e) {
+      say(e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(brief());
+      say("Copied. Paste it into Codex.");
+    } catch (e) {
+      $("reply").value = brief();
+      $("reply").select();
+      say("Copy the text in the box, then clear the box.");
+    }
+  };
+  $("apply").onclick = () => {
+    const found = {};
+    for (const line of $("reply").value.split("\n")) {
+      const m = line.match(
+        /^\W*([0-5E]\.\d+)\W*\|\W*(PASS|FAIL|CAN.?T VERIFY)\W*\|?\s*(.*?)\s*\|?$/i,
+      );
+      if (m) found[m[1]] = [m[2].toUpperCase(), m[3]];
+    }
+    if (!Object.keys(found).length)
+      return say("No result lines found in that answer.");
+    say(take(found) + " checks filled in.");
+  };
+  $("add").onclick = () => {
+    const v = $("rule").value.trim();
+    if (!v) return;
+    addCheck(v);
+    $("rule").value = "";
+    save();
+    draw();
+  };
+  $("pick").onchange = () => {
+    D.cur = $("pick").value;
+    save();
+    draw();
+  };
+  const create = (base, word) => {
+    let i = 1;
+    while (D.lists[word + " " + i]) i++;
+    D.cur = word + " " + i;
+    D.lists[D.cur] = blank(base);
+    save();
+    draw();
+  };
+  $("newfull").onclick = () => create(true, "Submission");
+  $("newblank").onclick = () => create(false, "Checklist");
+  let armed = null;
+  $("reset").onclick = (e) => {
+    if (armed !== S) {
+      armed = S;
+      e.target.textContent = "Press again to erase this checklist";
+      return;
+    }
+    D.lists[D.cur] = blank(S.base);
+    armed = null;
+    e.target.textContent = "Clear this checklist";
+    save();
+    draw();
+  };
+  draw();
+</script>
