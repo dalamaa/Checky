@@ -1,0 +1,140 @@
+# Submission Ledger: build spec (fresh start)
+
+## Rules for the coding AI
+- Read this whole file. Build only the stage you are asked for.
+- Never open, print or commit .env. No force push. Do not commit or push. Leave diff_proposal.txt alone.
+- No terminal commands unless asked. No frameworks or build step.
+- No fake data or silent fallbacks. Old data is test data: do not migrate it.
+- Report every item as DONE, NOT DONE or NOT TESTED. "Code written" is not "tested".
+
+## What it is
+It stops a builder submitting a project that misses what a hackathon asked for. The user is not a developer: all screen text is plain English.
+
+## Tech
+`index.html` (rewrite the screen from scratch), `api/analyze.js` (Gemini), `api/data.js` (Turso). Vercel. Env vars: APP_PASSWORD, GEMINI_API_KEY, TURSO_DATABASE_URL, TURSO_AUTH_TOKEN.
+
+## Look
+Always cream (#f7f2e3) with deep green (#1f5c3f), dark text (#17291f), fails in red (#a32d20). No dark mode. Figtree font (Google Fonts) with a sans-serif fallback. Lots of space. Works on a phone.
+
+## Screens
+1. **Unlock:** a centred password box only. Nothing else exists on screen until the server accepts it. A refresh asks again.
+2. **My entries:** New entry (opens a pop-up; name is required; hackathon optional), search by name, scrolling list after about 10, each with progress (e.g. "12 of 30 passed, 3 failed") and Open, Rename, Delete (with confirm).
+3. **Entry**, three tabs:
+   - **What judges want:** boxes to paste rubric/grading, submission requirements and sponsor tech; event links. Checkboxes made from them.
+   - **My project:** core pitch, README, repo link, live link, video link and length limit, social post link, receipt/transaction link, video script.
+   - **Checklist:** collapsible sections with pass counts, and Copy check prompt.
+
+A Save button is always visible inside an entry. It opens our own pop-up (not a browser alert) to confirm. Show Unsaved changes / Saving / Saved at time / Save failed. Warn before leaving with unsaved changes.
+
+## Checkboxes
+Each has: status (Not done, Passed, Failed, Can't verify, Not relevant), who marked it (You or AI), reason, proof line. Any box can be added (+), edited or removed (X). Everything works with no AI. "(you)" boxes can never be passed by AI. A tick without AI is labelled "You". Editing the README, repo link or a box's wording marks its AI result "Out of date".
+
+Entry is **Rejected** if a Match gate box or a required sponsor tech box fails. **Ready** only when every box is Passed or Not relevant (Approach: at least one Passed). Otherwise **Not ready**.
+
+## Starting checklist
+### Match gate
+- The README says the same thing as the core pitch.
+- The app really does it, from start to finish.
+- Every feature the README claims works in the app.
+- The demo video shows that same job. (you)
+- The named sponsor function is what makes it happen.
+- Nothing was dropped, swapped or added without my approval.
+- The core pitch appears unchanged at the top of the README.
+- Every must-have point is in the README and clearly explained.
+
+### Intention and scope
+- One sentence says who it helps, what they can do and what pain it removes.
+- Every must-have feature is built.
+- No extra feature pulls attention from the main job.
+
+### Rubric / what judges want
+Starts empty; made from the pasted rubric.
+
+### Approach to solution (at least one)
+- A new solution to an age-old problem.
+- Responds to a change in demographics.
+- Responds to a change in an industry.
+- Technical depth.
+
+### Sponsor tech
+- The app runs the vital function named, not just any part of the sponsor's tool.
+- Clicking the main button runs that function.
+- It is in the main workflow.
+- Without it, the core benefit is impossible or the app breaks. (you)
+- What shows on screen comes from its real response.
+- It is never faked or simulated.
+- A real receipt exists on testnet, mainnet or the sponsor's dashboard. (you)
+- The README links to that receipt and the exact code.
+- The README shows before and after using it, why it matters, with proof.
+
+### App readiness
+- A stranger finishes the main flow without help. (you)
+- "Try it" works with a throwaway wallet or demo account on the real service. (you)
+- A fresh copy runs using only the README steps. (you)
+- Payments move real value on testnet or mainnet, with a transaction link and the full flow. (Not relevant if no payments.)
+- Other simulated data is used only where the test needs it, and is clearly labelled.
+- When something fails, the screen says what went wrong.
+- "Success" shows only after real confirmation.
+- Protection is shown before, during and after. (you)
+
+### README readiness
+- The first two lines make the purpose clear.
+- Someone new can explain it after 20 to 30 seconds. (you)
+- The first 30 seconds cover the core benefit, who it is for, why it was built and how to use it.
+- It opens with what sets the build apart.
+- It covers the problem and who it affects.
+- No excuses, hedging words or apologies.
+- No hype, developer lingo or unexplained jargon.
+- Friendly to judges and other people; reads like a conversation, not a thesis.
+- Has a TL;DR that works for a person and an AI.
+- Shows where the sponsor tool fits and how deep it goes.
+- Explains key choices and trade-offs plainly.
+- Says how to clone, run and test it, with what you should see at each step.
+- Has a clearly labelled dry run judges can try, where the test allows it.
+- The judge guide says what to click, expect and verify.
+- Links to all important details.
+- Has at least 4 provable pieces of evidence, how each was obtained and why it matters.
+- Shows how each rubric point is met.
+- Every feature and button named exists under that name.
+- Every main feature is described.
+- Setup commands, settings and links work with the latest code. (you)
+- No old plans, removed features or "coming soon".
+
+### Submission requirements
+Plus any made from the pasted requirements.
+- Demo video exists, within the time limit. (you)
+- Social media post published.
+- Live app link.
+- GitHub link.
+- No passwords or private keys in the repo or its history.
+- .env.example lists every setting needed.
+- Judges can open the repo and live app. (you)
+- Eligibility rules met, including when it was built. (you)
+- Borrowed code, templates and AI use declared. (you)
+- Live app and test funds will last through judging. (you)
+- Submitted before the deadline with time to spare. (you)
+
+### Demo video
+- Within the allowed time. (you)
+- Introduces the problem and why it needs solving.
+- Relatable within the first 20 to 30 seconds. (you)
+- Shows who is most affected and what it costs them.
+- Shows what the solution does about it.
+- Shows proof of the tech working. (you)
+- Shows the core benefit is impossible without the sponsor tech.
+- Shows before and after adding the sponsor tech.
+- Shows the tech in a real workflow. (you)
+- The video matches the app as it works now. (you)
+
+## Copy check prompt
+Copies the rubric, requirements, sponsor tech and every box's wording. No ticks, statuses or past reasons. It says: check the actual code and README; trust no claim; change no files; answer each item PASS, FAIL or CAN'T VERIFY with file and line and what is missing; half done is FAIL; list anything built that was not asked for.
+
+## AI
+- Make boxes from pasted text: one per requirement, keeping its source sentence. Never turn prizes or project ideas into boxes. Pasted text beats link text; mark link-only ones "[from link]". I review them before they are added. Do not duplicate existing boxes.
+- Check: a pass needs a quote that really exists in the README or cited file, verified by the server. No result means Can't verify. A README claim is not proof that code works.
+- If AI fails, say so plainly. Manual use carries on.
+
+## Stages
+1. New screens, look, unlock, entries, manual checklist, Copy check prompt, saving each entry separately in Turso (one row each, version check per entry, password on every request). No AI.
+2. AI makes boxes from pasted text and links (reuse the link reader in api/analyze.js).
+3. AI checks the README and repo.
