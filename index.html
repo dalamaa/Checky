@@ -14,11 +14,11 @@
 />
 <style>
   :root {
-    --paper: #e3e8d5;
-    --ink: #1d2a48;
-    --red: #a3342c;
-    --rule: #9db0a0;
-    --ok: #2f6040;
+    --paper: #f5efdc;
+    --ink: #123a26;
+    --red: #b3261e;
+    --rule: #0d2f1f;
+    --ok: #1c622f;
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -26,20 +26,20 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --paper: #17211d;
-      --ink: #e2e4cf;
-      --red: #ee8175;
-      --rule: #40564a;
-      --ok: #8fcfa0;
+      --paper: #16261e;
+      --ink: #e6f0e0;
+      --red: #ff6b5e;
+      --rule: #2f6b4c;
+      --ok: #8fd6a1;
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --paper: #17211d;
-    --ink: #e2e4cf;
-    --red: #ee8175;
-    --rule: #40564a;
-    --ok: #8fcfa0;
+    --paper: #16261e;
+    --ink: #e6f0e0;
+    --red: #ff6b5e;
+    --rule: #2f6b4c;
+    --ok: #8fd6a1;
   }
   * {
     box-sizing: border-box;
@@ -72,10 +72,33 @@
   h2 {
     font-size: 1.5rem;
     border-bottom: 3px double var(--ink);
+    margin-top: 2rem;
+  }
+  h2 .sechead {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
-    margin-top: 2rem;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0.2rem 0;
+    text-align: left;
+    cursor: pointer;
+  }
+  h2 .sechead .caret {
+    display: inline-block;
+    margin-right: 0.35em;
+  }
+  h2.secopen .sechead .caret {
+    transform: rotate(90deg);
+  }
+  h2 .secbody {
+    display: block;
+  }
+  h2.secopen > .secbody {
+    display: none;
   }
   input,
   textarea {
@@ -134,6 +157,11 @@
     color: var(--red);
   }
   #stamp {
+    position: fixed;
+    top: calc(0.6rem + env(safe-area-inset-top, 0px));
+    right: 0.8rem;
+    z-index: 10;
+    background: var(--paper);
     display: inline-block;
     font:
       2rem "IM Fell English SC",
@@ -144,6 +172,16 @@
     padding: 0.1rem 1rem;
     transform: rotate(-4deg);
     margin: 0.8rem 0;
+    pointer-events: none;
+  }
+  @media (max-width: 600px) {
+    #stamp {
+      position: static;
+      display: block;
+      width: max-content;
+      margin: 0.8rem 0 0 auto;
+      transform: none;
+    }
   }
   #stamp.ready {
     color: var(--ok);
@@ -191,6 +229,31 @@
   fieldset:disabled {
     opacity: 0.5;
   }
+  #savedlg {
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    padding: 1rem;
+    max-width: 30rem;
+    width: calc(100% - 2rem);
+  }
+  #savedlg::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+  }
+  #savedlg pre {
+    white-space: pre-wrap;
+    font: inherit;
+    margin: 0 0 1rem;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .row > p {
+    margin: 0;
+  }
 </style>
 <main>
   <h1>Submission Ledger</h1>
@@ -211,43 +274,58 @@
   <div id="stamp" role="status"></div>
   <div id="total"></div>
   <div id="fields"></div>
-  <h2>Event brief</h2>
-  <label
-    >Sponsor tool<input
-      id="b-sponsor"
-      placeholder=".............................."
-  /></label>
-  <label>Pasted event text (required)<textarea id="b-req"></textarea></label>
-  <label>Text from links (optional)<textarea id="b-rub"></textarea></label>
-  <div id="link-inputs"></div>
-  <p><button id="get-links">Get text from links</button></p>
-  <p><button id="b-make">Turn brief into checks</button></p>
-  <h2>Let an AI check it</h2>
-  <p>
-    Gemini scans a public GitHub repo (on your Vercel copy). Codex checks the
-    folder on your computer: copy the instructions, paste them into Codex, then
-    paste its answer here.
-  </p>
-  <p>
-    <button id="scan">Scan with Gemini</button>
-    <button id="copy">Copy instructions for Codex</button>
-  </p>
-  <label>Codex’s answer<textarea id="reply"></textarea></label>
-  <button id="apply">Tick from Codex’s answer</button>
-  <p id="msg" role="status"></p>
+  <h2 data-sec="brief"><button type="button" class="sechead"><span><span class="caret">▸</span>Event brief</span></button>
+    <span class="secbody">
+      <div id="link-inputs"></div>
+      <p class="row"><button id="get-links">Get text from links</button><button id="b-make">Turn brief into checks</button></p>
+      <label
+        >Sponsor tool<input
+          id="b-sponsor"
+          placeholder=".............................."
+      /></label>
+      <label>Pasted event text (required)<textarea id="b-req"></textarea></label>
+      <label>Text from links (optional)<textarea id="b-rub"></textarea></label>
+    </span>
+  </h2>
+  <h2 data-sec="ai"><button type="button" class="sechead"><span><span class="caret">▸</span>Let an AI check it</span></button>
+    <span class="secbody">
+      <p>
+        Gemini scans a public GitHub repo (on your Vercel copy). Codex checks the
+        folder on your computer: copy the instructions, paste them into Codex, then
+        paste its answer here.
+      </p>
+      <p>
+        <button id="scan">Scan with Gemini</button>
+        <button id="copy">Copy instructions for Codex</button>
+      </p>
+      <label>Codex’s answer<textarea id="reply"></textarea></label>
+      <button id="apply">Tick from Codex’s answer</button>
+      <p id="msg" role="status"></p>
+    </span>
+  </h2>
   <div id="list"></div>
-  <h2>Your own checks</h2>
-  <p>Add one below.</p>
-  <input
-    id="rule"
-    aria-label="New check"
-    placeholder=".............................."
-  />
-  <button id="add">Add check</button>
-  <p><button id="reset">Clear this checklist</button></p>
-  <p><button id="save">💾 Save</button> <span id="savestate" role="status"></span></p>
+  <h2 data-sec="own"><button type="button" class="sechead"><span><span class="caret">▸</span>Your own checks</span></button>
+    <span class="secbody">
+      <p>Add one below.</p>
+      <input
+        id="rule"
+        aria-label="New check"
+        placeholder=".............................."
+      />
+      <button id="add">Add check</button>
+      <p><button id="reset">Clear this checklist</button></p>
+      <p><button id="save">💾 Save</button> <span id="savestate" role="status"></span></p>
+    </span>
+  </h2>
   </fieldset>
 </main>
+<dialog id="savedlg" aria-labelledby="savedlgtext">
+  <pre id="savedlgtext"></pre>
+  <p class="row">
+    <button id="yesave">Save</button>
+    <button id="cancel-save">Cancel</button>
+  </p>
+</dialog>
 <script>
   const SECTIONS = [
     [
@@ -406,6 +484,20 @@
     );
   const all = () => sections().flatMap((s) => s.items);
   let heads = {};
+  let folded = {};
+  function foldState() {
+    try {
+      folded = JSON.parse(localStorage.getItem("foldedSections") || "{}") || {};
+    } catch (e) {
+      folded = {};
+    }
+  }
+  function rememberFold(key, closed) {
+    folded[key] = closed;
+    try {
+      localStorage.setItem("foldedSections", JSON.stringify(folded));
+    } catch (e) {}
+  }
   function score() {
     let pass = 0,
       fail = 0,
@@ -485,8 +577,23 @@
     for (const s of sections()) {
       if (!s.items.length) continue;
       const h = el("h2", null, list);
-      el("span", s.t, h);
-      heads[s.n] = el("span", "", h);
+      const key = D.cur + "." + s.n;
+      const closed = !!folded[key];
+      if (closed) h.className = "secopen";
+      const head = el("button", null, h);
+      head.type = "button";
+      head.className = "sechead";
+      head.setAttribute("aria-expanded", String(!closed));
+      el("span", "▸", el("span", "", head)).className = "caret";
+      el("span", s.t, head);
+      heads[s.n] = el("span", "", head);
+      head.onclick = () => {
+        const nowClosed = h.classList.toggle("secopen");
+        head.setAttribute("aria-expanded", String(!nowClosed));
+        rememberFold(key, nowClosed);
+      };
+      const body = el("span", null, h);
+      body.className = "secbody";
       for (const i of s.items) {
         const d = el("div", null, list);
         d.className = "item" + (S.m[i.id] === "F" ? " failed" : "");
@@ -954,14 +1061,18 @@
         proofs + " proof lines, " + (L.r || []).length + " of your own checks"
       );
     });
-    if (
-      confirm(
-        "Save everything on every checklist, including all text boxes?\n\n" +
-          lines.join("\n"),
-      )
-    )
-      saveAll();
+    const text =
+      "Save everything on every checklist, including all text boxes?\n\n" +
+      lines.join("\n");
+    $("savedlgtext").textContent = text;
+    if ($("savedlg").showModal) $("savedlg").showModal();
+    else if (confirm(text)) saveAll();
   };
+  $("yesave").onclick = () => {
+    $("savedlg").close();
+    saveAll();
+  };
+  $("cancel-save").onclick = () => $("savedlg").close();
   window.addEventListener("beforeunload", (e) => {
     if (edits !== savedEdits) {
       e.preventDefault();
@@ -969,5 +1080,6 @@
     }
   });
   fill();
+  foldState();
   draw();
 </script>
