@@ -1239,6 +1239,7 @@
           .map((x) => ({
             section: x && AI_MAKE_SECTIONS.includes(x.section) ? x.section : "",
             text: x && typeof x.text === "string" ? x.text.replace(/\s+/g, " ").trim() : "",
+            quoted: Boolean(x && x.quoted === true),
           }))
           .filter((x) => x.section && x.text);
         const cutLines = cutNotes(j.cuts, j.limits, dropped);
@@ -1334,9 +1335,35 @@
             }
             list.append(block);
           }
-          if (info.unused && info.unused.length) {
+          const looseList = (info.unused || []).filter((x) => !x.quoted);
+          const quoteList = (info.unused || []).filter((x) => x.quoted);
+          // One pasted sentence: unticked tick box, editable wording, the box it goes to and its source.
+          const sentenceRow = (it, block) => {
+            const row = el("div", "sug");
+            const line = el("div", "sugrow");
+            const used = already(it.text);
+            const cb = el("input");
+            cb.type = "checkbox";
+            cb.checked = false;
+            cb.setAttribute("aria-label", "Add this skipped sentence to " + sectionTitle(it.section));
+            const inp = el("input");
+            inp.type = "text";
+            inp.value = it.text;
+            inp.setAttribute("aria-label", "Wording of the skipped sentence for " + sectionTitle(it.section));
+            line.append(cb, inp);
+            row.append(line);
+            row.append(
+              el("p", "src", "Adds to " + sectionTitle(it.section) + ". Source: “" + it.text + "”"),
+            );
+            if (used) row.append(el("p", "src", HAVE_SRC));
+            block.append(row);
+            const r = { cb, inp, key: it.section, source: it.text, used };
+            rows.push(r);
+            return r;
+          };
+          if (looseList.length) {
             const block = el("div", "sug-group");
-            block.append(el("h3", null, "Skipped by AI: tick to add (" + info.unused.length + ")"));
+            block.append(el("h3", null, "Skipped by AI: tick to add (" + looseList.length + ")"));
             block.append(
               el(
                 "p",
@@ -1347,29 +1374,22 @@
             tickAllBtn = el("button", "small", "Tick all skipped");
             tickAllBtn.type = "button";
             block.append(tickAllBtn);
-            for (const it of info.unused) {
-              const row = el("div", "sug");
-              const line = el("div", "sugrow");
-              const used = already(it.text);
-              const cb = el("input");
-              cb.type = "checkbox";
-              cb.checked = false;
-              cb.setAttribute("aria-label", "Add this skipped sentence to " + sectionTitle(it.section));
-              const inp = el("input");
-              inp.type = "text";
-              inp.value = it.text;
-              inp.setAttribute("aria-label", "Wording of the skipped sentence for " + sectionTitle(it.section));
-              line.append(cb, inp);
-              row.append(line);
-              row.append(
-                el("p", "src", "Adds to " + sectionTitle(it.section) + ". Source: “" + it.text + "”"),
-              );
-              if (used) row.append(el("p", "src", HAVE_SRC));
-              block.append(row);
-              const r = { cb, inp, key: it.section, source: it.text, used };
-              rows.push(r);
-              skipped.push(r);
-            }
+            for (const it of looseList) skipped.push(sentenceRow(it, block));
+            list.append(block);
+          }
+          // Sentences a suggestion above already quotes as part of a longer source: shown, not hidden,
+          // but never ticked by "Tick all skipped".
+          if (quoteList.length) {
+            const block = el("div", "sug-group");
+            block.append(el("h3", null, "Already quoted above: tick only if something is missing"));
+            block.append(
+              el(
+                "p",
+                "muted",
+                "A suggestion above already quotes these sentences. Tick one only if something in it is still missing. Tick all skipped leaves them alone.",
+              ),
+            );
+            for (const it of quoteList) sentenceRow(it, block);
             list.append(block);
           }
           d.append(list);

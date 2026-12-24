@@ -246,15 +246,25 @@ const quoteKey = (s) =>
     .replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, "")
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "");
 
+// A full stop or the like at the end never decides whether two sentences are the same.
+const bareOf = (q) => q.replace(/[.!?;:,…]+$/, "");
+
 // True only when the quoted sentence really appears in the text it claims to come from.
 function isQuoted(text, quote) {
   const hay = squash(text);
   const q = quoteKey(quote);
   if (!q) return false;
   if (says(hay, q)) return true;
-  const bare = q.replace(/[.!?;:,…]+$/, "");
+  const bare = bareOf(q);
   return bare.length > 0 && says(hay, bare);
 }
+
+// One pasted sentence against one quoted sentence, the same way round.
+const quotedBy = (line, q) => {
+  if (says(line, q)) return true;
+  const bare = bareOf(q);
+  return bare.length > 0 && says(line, bare);
+};
 
 export default async function handler(req, res) {
   try {
@@ -416,19 +426,30 @@ export default async function handler(req, res) {
       // Every pasted sentence that no suggestion from the same box came from, so nothing is missed in silence.
       // Only a whole-word source taken from the sentence counts: a word that sits inside another
       // sentence, or a suggestion from a different box, never covers it.
+      // A source that quotes two sentences at once is split, so each of them is marked as already
+      // quoted instead of vanishing: those come back with quoted: true and are listed separately.
       // The box it was pasted in travels with it, so a ticked one lands in the right section.
       const unused = [];
       const seenLines = new Set();
       for (const p of pastes) {
         const fromBox = (pastedSources[p.section] || []).map(quoteKey).filter(Boolean);
+        const fromParts = fromBox
+          .flatMap((src) => sentences(src))
+          .map((part) => quoteKey(part))
+          .filter(Boolean);
         for (const rawLine of String(p.text || "").split(/\r?\n/)) {
           for (const one of sentences(rawLine)) {
             const key = matchKey(one);
             if (!key || seenLines.has(key)) continue;
             seenLines.add(key);
             const line = squash(one);
-            if (!fromBox.some((src) => says(line, src)))
-              unused.push({ section: p.section, text: one });
+            if (fromBox.some((src) => quotedBy(line, src))) continue;
+            const quoted = fromParts.some((part) => quotedBy(line, part));
+            unused.push(
+              quoted
+                ? { section: p.section, text: one, quoted: true }
+                : { section: p.section, text: one },
+            );
           }
         }
       }
