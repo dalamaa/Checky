@@ -205,6 +205,8 @@ const MAKE_SYSTEM = [
 ].join(" ");
 
 const squash = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+// Only tidies spaces: keeps the capital letters for text that is shown back to the user.
+const tidy = (s) => String(s || "").replace(/\s+/g, " ").trim();
 const matchKey = (s) =>
   squash(s).replace(/^\[from link\]\s*/, "").replace(/[^a-z0-9]+/g, "");
 
@@ -325,8 +327,8 @@ export default async function handler(req, res) {
       const pastedKeys = new Set();
       const linkOnly = [];
       for (const raw of out.items) {
-        const said = squash(raw && raw.text);
-        const quoted = squash(raw && raw.source);
+        const said = tidy(raw && raw.text);
+        const quoted = tidy(raw && raw.source);
         if (said.length > ITEM_MAX) cuts.wordings++;
         if (quoted.length > SOURCE_MAX) cuts.sources++;
         const text = said.slice(0, ITEM_MAX);
