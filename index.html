@@ -1800,7 +1800,7 @@
         }
         const at = new Date().toISOString();
         const byId = new Map(items.map((b) => [b.id, b]));
-        const n = { yes: 0, partly: 0, no: 0, na: 0, none: 0, done: 0, kept: 0 };
+        const n = { yes: 0, partly: 0, no: 0, na: 0, none: 0, done: 0, kept: 0, cleared: 0 };
         for (const r of res) {
           if (!r || typeof r.id !== "string") continue;
           const b = byId.get(r.id);
@@ -1826,7 +1826,20 @@
           n[mark || "none"]++;
           let st = AI_DONE.includes(r.status) ? r.status : "";
           if (st && b.you && st === "pass") st = "cannot";
-          if (!st) continue;
+          if (!st) {
+            // The AI sent no status this time, so an old status it set itself must not be left
+            // looking current: it is cleared, with the reason and proof it came with.
+            // A status you set is never cleared.
+            if (rec.by === "ai" && rec.status) {
+              rec.status = "";
+              rec.by = "";
+              rec.reason = "";
+              rec.proof = "";
+              rec.ai = null;
+              n.cleared++;
+            }
+            continue;
+          }
           if (rec.by === "you" && rec.status) {
             // A status you set is never overwritten: the AI's answer is shown instead.
             one.suggest = { status: st, reason: str(r.reason), proof: str(r.proof) };
@@ -1871,6 +1884,8 @@
           ".";
         if (n.kept)
           t += " " + n.kept + (n.kept === 1 ? " status you set was" : " statuses you set were") + " left alone.";
+        if (n.cleared)
+          t += " " + n.cleared + (n.cleared === 1 ? " old AI status was" : " old AI statuses were") + " cleared.";
         if (failed) t += " " + failed + (failed === 1 ? " link failed." : " links failed.");
         sayCheck(msg, t, false);
         drawChecklist();

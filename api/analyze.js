@@ -214,6 +214,35 @@ const MAKE_SYSTEM = [
 const squash = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 // Only tidies spaces: keeps the capital letters for text that is shown back to the user.
 const tidy = (s) => String(s || "").replace(/\s+/g, " ").trim();
+
+// Markdown decoration is never part of the words: bold, italics, backticks, headings, bullets,
+// tables and link syntax are dropped from both sides before two pieces of text are compared, and
+// only the words inside stay. Nothing is ever added, so a word that is not in the text still
+// means the two are not the same.
+function bareMd(s) {
+  return String(s || "")
+    .replace(/\r\n?/g, "\n")
+    // Code fences: the code inside is kept.
+    .replace(/(^|\n)[ \t]*(?:`{3,}|~{3,})[^\n]*/g, "$1 ")
+    // Headings, block quotes, bullets, numbering and horizontal rules at the start of a line.
+    .replace(/(^|\n)[ \t]{0,3}#{1,6}[ \t]*/g, "$1 ")
+    .replace(/(^|\n)[ \t]{0,3}>+[ \t]?/g, "$1 ")
+    .replace(/(^|\n)[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+/g, "$1 ")
+    .replace(/(^|\n)[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*(?=\n|$)/g, "$1 ")
+    // Images and links: the words stay, the address stays readable as a word of its own.
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\(([^)]*)\)/g, "$1 $2")
+    .replace(/!?\[([^\]]*)\]\[[^\]]*\]/g, "$1")
+    .replace(/<((?:[a-z][a-z0-9+.-]*:\/\/|mailto:)[^\s<>]+)>/gi, "$1")
+    // Table pipes.
+    .replace(/\|/g, " ")
+    // Backticks, bold, italics and strikethrough never leave a gap before punctuation.
+    // Underscores inside a word, as in a snake_case name, stay.
+    .replace(/`+/g, "")
+    .replace(/\*+/g, "")
+    .replace(/~~+/g, "")
+    .replace(/(^|[^a-z0-9])_+|_+(?![a-z0-9])/g, "$1");
+}
 const matchKey = (s) =>
   squash(s).replace(/^\[from link\]\s*/, "").replace(/[^a-z0-9]+/g, "");
 
@@ -246,19 +275,29 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const says = (hay, q) =>
   Boolean(q) && new RegExp("(?:^|[^a-z0-9])" + escapeRe(q) + "(?:$|[^a-z0-9])").test(hay);
 
-// The quote in the same shape as the text it claims to come from: lower case, no bullets,
-// numbering or wrap quotes.
+// The quote in the same shape as the text it claims to come from: lower case, no Markdown
+// decoration, no bullets, numbering or wrap quotes.
 const quoteKey = (s) =>
-  squash(s)
+  squash(bareMd(s))
     .replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, "")
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "");
 
 // A full stop or the like at the end never decides whether two sentences are the same.
 const bareOf = (q) => q.replace(/[.!?;:,…]+$/, "");
 
+// Two quotes are the same piece of text when one is the other with different Markdown around it,
+// a link address added or dropped, or a full stop missing: one sentence never counts twice.
+const sameQuote = (a, b) => {
+  const x = bareOf(squash(bareMd(a)));
+  const y = bareOf(squash(bareMd(b)));
+  return Boolean(x) && Boolean(y) && (says(x, y) || says(y, x));
+};
+
 // True only when the quoted sentence really appears in the text it claims to come from.
+// Both sides lose their Markdown formatting first, so bold, italics, backticks, headings and
+// link syntax never decide a match, but a word that is not in the text still fails it.
 function isQuoted(text, quote) {
-  const hay = squash(text);
+  const hay = squash(bareMd(text));
   const q = quoteKey(quote);
   if (!q) return false;
   if (says(hay, q)) return true;
@@ -268,9 +307,10 @@ function isQuoted(text, quote) {
 
 // One pasted sentence against one quoted sentence, the same way round.
 const quotedBy = (line, q) => {
-  if (says(line, q)) return true;
+  const hay = squash(bareMd(line));
+  if (says(hay, q)) return true;
   const bare = bareOf(q);
-  return bare.length > 0 && says(line, bare);
+  return bare.length > 0 && says(hay, bare);
 };
 
 // ---- Stage 3: AI checks the README (whole file) against one section's items ----
@@ -295,13 +335,20 @@ const README_SYSTEM = [
   "badLines: only for items about excuses, hedging, apologies, hype, jargon or old plans. Copy each problem line from the README word for word, up to 10, and use an empty list when there are none.",
   "Judge hedging, apologies, excuses and defensive claims by meaning, not by a word list. Hedging: might, aims to, hopefully, should work, plans to. Apologies or excuses: only a prototype, due to time, not finished yet. Defensive claims nobody asked about: no mock data here, real, not simulated, this is not just another dashboard. Never flag a plain factual limit such as 'Runs on devnet only'.",
   "coverage: only for the item about showing how each rubric point is met. One entry per rubric point, with its id when ids are given, its point text, whether the README covers it, the README quote that shows it, or what is missing.",
-  "evidence: only for the item about at least 4 provable pieces of evidence. One entry per piece, up to 8: the README quote, how it was obtained, and why it matters.",
+  "evidence: only for the item about at least 4 provable pieces of evidence. One entry per piece, up to 8: the README quote, how it was obtained, and why it matters. Each piece needs its own different quote: the same quote twice counts once.",
   "A claim in the README is not proof that the app does it: a claim alone is partly at best.",
   "Never invent anything. If the README does not show it, the mark is no.",
 ].join(" ");
 
 // An item that asks for a link needs the real link in the README, not just a mention of one.
+// An item about secrets in the repo is about what the files hold, not about a link, so it is
+// never asked for one: its wording names the repo without asking anyone to open it.
+const secretsItem = (text) =>
+  /\bno (?:passwords?|secrets?|keys?)\b[\s\S]*\b(?:repo|repository|history|git)\b/i.test(
+    String(text || ""),
+  );
 const needsLink = (text) =>
+  !secretsItem(text) &&
   /\b(link|links|linked|url|github|repo|live app|video|social post|social media post|receipt)\b/i.test(
     String(text || ""),
   );
@@ -344,7 +391,9 @@ function readmeAnswer(out, ctx) {
       return res;
     }
     const text = it.text;
-    let mark = README_MARKS.includes(r.mark) ? r.mark : "";
+    // The mark the AI itself sent, kept apart from the one the rules below may clear.
+    const aiMark = README_MARKS.includes(r.mark) ? r.mark : "";
+    let mark = aiMark;
     const quote = quoteIn(r.quote);
     let missing = textOf(r.missing);
     if (mark === "yes" || mark === "partly") {
@@ -395,6 +444,11 @@ function readmeAnswer(out, ctx) {
     }
     if (noExc || noHype || noOld) {
       res.lines = lines;
+      // What the AI says it flagged, whether or not it is really in the README.
+      const flagged = (Array.isArray(r.badLines) ? r.badLines : [])
+        .map((x) => tidy(x))
+        .filter(Boolean);
+      const tell = (said) => (res.note ? res.note + " " : "") + said;
       if (lines.length) {
         res.status = "fail";
         res.reason =
@@ -407,10 +461,47 @@ function readmeAnswer(out, ctx) {
           lines.length +
           ").";
         res.proof = lines.join(" | ");
-      } else {
-        res.note =
-          (res.note ? res.note + " " : "") + "None found, tick if you agree.";
+        return res;
       }
+      // Nothing quoted may never be reported as None found while the AI says it found something.
+      if (flagged.length) {
+        res.status = "cannot";
+        res.reason =
+          "The AI flagged " +
+          flagged.length +
+          (flagged.length === 1 ? " line that is" : " lines that are") +
+          " not in the README, so this item was not checked.";
+        res.note = tell(
+          "The AI said: " +
+            flagged
+              .slice(0, 3)
+              .map((x) => "“" + x + "”")
+              .join(" ") +
+            ".",
+        );
+        res.proof = "";
+        return res;
+      }
+      if (aiMark === "no" || aiMark === "partly") {
+        const told = missing || tidy(r.note);
+        res.status = "cannot";
+        res.reason =
+          "The AI marked this " +
+          (aiMark === "partly" ? "Partly" : "No") +
+          " in the README but quoted no line, so this item was not checked.";
+        res.note = tell(
+          told ? "The AI said: " + told : "The AI gave no line and no reason.",
+        );
+        res.proof = "";
+        return res;
+      }
+      if (mark === "yes" || mark === "na") {
+        res.note = tell("None found, tick if you agree.");
+        return res;
+      }
+      res.status = "cannot";
+      res.reason = res.note || "No usable answer from the AI for this item.";
+      res.proof = "";
       return res;
     }
     if (/how each rubric point is met/i.test(text)) {
@@ -514,7 +605,19 @@ function readmeAnswer(out, ctx) {
           how: textOf(e.how),
           why: textOf(e.why),
         }));
-      const good = all.filter((e) => e.quote && e.how && e.why);
+      // One piece of evidence per quote: the same quote twice is one piece, not two.
+      const seenQuotes = [];
+      const good = [];
+      let repeated = 0;
+      for (const e of all) {
+        if (!e.quote || !e.how || !e.why) continue;
+        if (seenQuotes.some((q) => sameQuote(q, e.quote))) {
+          repeated++;
+          continue;
+        }
+        seenQuotes.push(e.quote);
+        good.push(e);
+      }
       const left = all.length - good.length;
       res.evidence = good;
       if (left)
@@ -522,7 +625,10 @@ function readmeAnswer(out, ctx) {
           (res.note ? res.note + " " : "") +
           left +
           (left === 1 ? " piece was" : " pieces were") +
-          " left out because the quote was not in the README or it had no how or why.";
+          " left out because the quote was not in the README or it had no how or why." +
+          (repeated
+            ? " " + repeated + " of those repeated a quote already listed."
+            : "");
       res.mark = good.length >= 4 ? "yes" : good.length ? "partly" : "no";
       res.quote = good.length ? good[0].quote : "";
       res.missing =
