@@ -74,31 +74,22 @@
     border-bottom: 3px double var(--ink);
     margin-top: 2rem;
   }
-  h2 .sechead {
+  details.sec {
+    border-bottom: 3px double var(--ink);
+    margin-top: 2rem;
+  }
+  details.sec > summary {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
-    width: 100%;
-    font: inherit;
-    color: inherit;
-    background: none;
-    border: 0;
-    padding: 0.2rem 0;
-    text-align: left;
+    font-family: "IM Fell English SC", Georgia, serif;
+    font-size: 1.5rem;
+    font-weight: 400;
     cursor: pointer;
+    padding: 0.2rem 0;
   }
-  h2 .sechead .caret {
-    display: inline-block;
-    margin-right: 0.35em;
-  }
-  h2.secopen .sechead .caret {
-    transform: rotate(90deg);
-  }
-  h2 .secbody {
-    display: block;
-  }
-  h2.secopen > .secbody {
-    display: none;
+  details.sec > summary::marker {
+    color: var(--ink);
   }
   input,
   textarea {
@@ -274,8 +265,9 @@
   <div id="stamp" role="status"></div>
   <div id="total"></div>
   <div id="fields"></div>
-  <h2 data-sec="brief"><button type="button" class="sechead"><span><span class="caret">▸</span>Event brief</span></button>
-    <span class="secbody">
+  <details class="sec" open data-sec="brief">
+    <summary><span>Event brief</span></summary>
+    <div>
       <div id="link-inputs"></div>
       <p class="row"><button id="get-links">Get text from links</button><button id="b-make">Turn brief into checks</button></p>
       <label
@@ -285,10 +277,11 @@
       /></label>
       <label>Pasted event text (required)<textarea id="b-req"></textarea></label>
       <label>Text from links (optional)<textarea id="b-rub"></textarea></label>
-    </span>
-  </h2>
-  <h2 data-sec="ai"><button type="button" class="sechead"><span><span class="caret">▸</span>Let an AI check it</span></button>
-    <span class="secbody">
+    </div>
+  </details>
+  <details class="sec" open data-sec="ai">
+    <summary><span>Let an AI check it</span></summary>
+    <div>
       <p>
         Gemini scans a public GitHub repo (on your Vercel copy). Codex checks the
         folder on your computer: copy the instructions, paste them into Codex, then
@@ -300,12 +293,12 @@
       </p>
       <label>Codex’s answer<textarea id="reply"></textarea></label>
       <button id="apply">Tick from Codex’s answer</button>
-      <p id="msg" role="status"></p>
-    </span>
-  </h2>
+    </div>
+  </details>
   <div id="list"></div>
-  <h2 data-sec="own"><button type="button" class="sechead"><span><span class="caret">▸</span>Your own checks</span></button>
-    <span class="secbody">
+  <details class="sec" open data-sec="own">
+    <summary><span>Your own checks</span></summary>
+    <div>
       <p>Add one below.</p>
       <input
         id="rule"
@@ -314,9 +307,10 @@
       />
       <button id="add">Add check</button>
       <p><button id="reset">Clear this checklist</button></p>
-      <p><button id="save">💾 Save</button> <span id="savestate" role="status"></span></p>
-    </span>
-  </h2>
+    </div>
+  </details>
+  <p id="msg" role="status"></p>
+  <p><button id="save">💾 Save</button> <span id="savestate" role="status"></span></p>
   </fieldset>
 </main>
 <dialog id="savedlg" aria-labelledby="savedlgtext">
@@ -493,10 +487,26 @@
     }
   }
   function rememberFold(key, closed) {
+    if (Boolean(folded[key]) === closed) return;
     folded[key] = closed;
     try {
       localStorage.setItem("foldedSections", JSON.stringify(folded));
     } catch (e) {}
+  }
+  function wireFold(d, key) {
+    const closed = Boolean(folded[key]);
+    d.open = !closed;
+    d.dataset.fold = closed ? "closed" : "open";
+    d.addEventListener("toggle", () => {
+      const state = d.open ? "open" : "closed";
+      if (state === d.dataset.fold) return;
+      d.dataset.fold = state;
+      rememberFold(key, state === "closed");
+    });
+  }
+  function initFold() {
+    for (const d of document.querySelectorAll("details.sec[data-sec]"))
+      wireFold(d, "static." + d.dataset.sec);
   }
   function score() {
     let pass = 0,
@@ -576,26 +586,16 @@
     heads = {};
     for (const s of sections()) {
       if (!s.items.length) continue;
-      const h = el("h2", null, list);
+      const h = el("details", null, list);
+      h.className = "sec";
       const key = D.cur + "." + s.n;
-      const closed = !!folded[key];
-      if (closed) h.className = "secopen";
-      const head = el("button", null, h);
-      head.type = "button";
-      head.className = "sechead";
-      head.setAttribute("aria-expanded", String(!closed));
-      el("span", "▸", el("span", "", head)).className = "caret";
-      el("span", s.t, head);
-      heads[s.n] = el("span", "", head);
-      head.onclick = () => {
-        const nowClosed = h.classList.toggle("secopen");
-        head.setAttribute("aria-expanded", String(!nowClosed));
-        rememberFold(key, nowClosed);
-      };
-      const body = el("span", null, h);
-      body.className = "secbody";
+      const sum = el("summary", null, h);
+      el("span", s.t, sum);
+      heads[s.n] = el("span", "", sum);
+      const box2 = el("div", null, h);
+      wireFold(h, key);
       for (const i of s.items) {
-        const d = el("div", null, list);
+        const d = el("div", null, box2);
         d.className = "item" + (S.m[i.id] === "F" ? " failed" : "");
         const l = el("label", null, d);
         l.className = "tick";
@@ -1081,5 +1081,6 @@
   });
   fill();
   foldState();
+  initFold();
   draw();
 </script>
