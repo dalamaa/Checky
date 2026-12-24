@@ -126,6 +126,14 @@
       .item.na { border-left-color: var(--grey); }
       .chk { display: flex; align-items: flex-start; gap: 0.55rem; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
       .chk input[type="checkbox"] { flex: none; width: 1.3rem; height: 1.3rem; margin: 0.1rem 0 0; accent-color: var(--green); }
+      /* Bulk remove: a red box with a dashed ring, never the green Passed tick. */
+      .selchk input[type="checkbox"] { accent-color: var(--red); outline: 2px dashed var(--red); outline-offset: 1px; border-radius: 4px; }
+      .item.picked { background: var(--red-soft); }
+      .selbar { margin: 0.5rem 0 0.3rem; padding: 0.55rem 0.6rem; border: 1px solid var(--red); border-radius: 10px; background: var(--red-soft); }
+      .selnote { margin: 0 0 0.45rem; font-size: 0.85rem; color: var(--ink); }
+      .selbar button.small { min-height: 2.1rem; padding: 0.3rem 0.7rem; font-size: 0.88rem; }
+      .unusedlist { margin: 0.3rem 0 0 1.85rem; padding-left: 1rem; font-size: 0.88rem; color: var(--grey); }
+      .unusedlist li { margin: 0.15rem 0; }
       .words { display: block; min-width: 0; }
       .wording { display: block; font-weight: 600; font-size: 0.97rem; line-height: 1.35; }
       .hint { display: block; font-size: 0.82rem; color: var(--grey); margin-top: 0.1rem; }
@@ -495,6 +503,8 @@
       let openExtras = {};
       let addDrafts = {};
       let addNotes = {};
+      let selecting = {};
+      let picked = {};
       let checkHost = null;
       let saveEl = null;
       let saveBtnEl = null;
@@ -903,6 +913,8 @@
         openExtras = {};
         addDrafts = {};
         addNotes = {};
+        selecting = {};
+        picked = {};
         activeTab = "want";
         drawEntry();
       }
@@ -1223,6 +1235,10 @@
         const total = groups.reduce((n, g) => n + g.items.length, 0);
         const dropped = Number(j.dropped) || 0;
         const linkErrors = Array.isArray(j.linkErrors) ? j.linkErrors : [];
+        const unused = (Array.isArray(j.unused) ? j.unused : [])
+          .filter((x) => typeof x === "string")
+          .map((x) => x.replace(/\s+/g, " ").trim())
+          .filter(Boolean);
         const cutLines = cutNotes(j.cuts, j.limits, dropped);
         if (incomplete)
           cutLines.push(
@@ -1239,7 +1255,7 @@
           say(false, t + " You can still add items by hand in the Checklist tab.");
           return;
         }
-        const approved = await suggestionDialog(groups, { cutLines, linkErrors });
+        const approved = await suggestionDialog(groups, { cutLines, linkErrors, unused });
         if (!approved) {
           say(false, "Nothing was added.");
           return;
@@ -1296,6 +1312,15 @@
               block.append(row);
               rows.push({ cb, inp, key: g.key, source: it.source });
             }
+            list.append(block);
+          }
+          if (info.unused && info.unused.length) {
+            const block = el("div", "sug-group");
+            block.append(el("h3", null, "Lines not turned into checkboxes (" + info.unused.length + ")"));
+            block.append(el("p", "muted", "Every pasted line that no suggestion's source sentence came from. Headings can be listed here too."));
+            const ul = el("ul", "unusedlist");
+            for (const line of info.unused) ul.append(el("li", null, line));
+            block.append(ul);
             list.append(block);
           }
           d.append(list);
@@ -1487,6 +1512,7 @@
           const target =
             (openExtras[focusId] && host.querySelector(moreSel)) ||
             host.querySelector('[data-check="' + focusId + '"]') ||
+            host.querySelector('[data-sel="' + focusId + '"]') ||
             host.querySelector(moreSel);
           if (target) target.focus();
         }
@@ -1499,6 +1525,7 @@
       function sectionEl(sec) {
         const list = boxList(entry.content, sec.key);
         const ss = sectionStats(entry.content, sec.key);
+        const sel = Boolean(selecting[sec.key]);
         const wrap = el("section", "sec");
         const top = el("div", "sec-top");
         const closed = Boolean(folded[sec.key]);
@@ -1509,6 +1536,26 @@
         fold.append(el("span", null, sec.title));
         fold.append(el("span", "count", ss.p + " of " + ss.n + " passed"));
         top.append(fold);
+        if (list.length) {
+          const selBtn = el("button", "small", "Select");
+          selBtn.type = "button";
+          selBtn.dataset.selbtn = sec.key;
+          selBtn.setAttribute("aria-pressed", String(sel));
+          selBtn.setAttribute("aria-label", "Select items to remove in " + sec.title);
+          selBtn.title = "Tick several items and remove them together.";
+          selBtn.onclick = () => {
+            if (selecting[sec.key]) {
+              delete selecting[sec.key];
+              delete picked[sec.key];
+            } else {
+              selecting[sec.key] = true;
+              picked[sec.key] = new Set();
+              delete folded[sec.key];
+            }
+            drawChecklist();
+          };
+          top.append(selBtn);
+        }
         const body = el("div", "sec-body");
         body.id = "sec-" + sec.key;
         body.hidden = closed;
@@ -1520,9 +1567,53 @@
         wrap.append(top, body);
         if (sec.hint) body.append(el("p", "sec-hint", sec.hint));
         if (!list.length) body.append(el("p", "sec-hint", "Nothing here yet. Type below and press Enter to add one."));
+        if (sel) body.append(selectBarEl(sec, list));
         for (const b of list) body.append(boxEl(b));
         body.append(addItemEl(sec));
         return wrap;
+      }
+
+      const pickSet = (key) => {
+        if (!picked[key]) picked[key] = new Set();
+        return picked[key];
+      };
+
+      // Select mode for one section: tick items, then remove them together. No status is touched.
+      function selectBarEl(sec, list) {
+        const chosen = pickSet(sec.key);
+        const ids = list.map((b) => b.id);
+        const n = ids.filter((id) => chosen.has(id)).length;
+        const bar = el("div", "selbar");
+        bar.append(el("p", "selnote", "Tick the items to remove. Nothing else changes: statuses stay as they are."));
+        const row = el("div", "row");
+        const allBtn = el("button", "small", "Select all");
+        allBtn.type = "button";
+        allBtn.dataset.selall = sec.key;
+        allBtn.disabled = n === ids.length;
+        allBtn.setAttribute("aria-label", "Select every item in " + sec.title);
+        allBtn.onclick = () => {
+          picked[sec.key] = new Set(ids);
+          drawChecklist();
+        };
+        const rmBtn = el("button", "small danger", "Remove selected (" + n + ")");
+        rmBtn.type = "button";
+        rmBtn.dataset.selrm = sec.key;
+        rmBtn.disabled = n === 0;
+        rmBtn.setAttribute("aria-label", "Remove the " + n + " selected items in " + sec.title);
+        rmBtn.onclick = () => removeSelected(sec, ids.filter((id) => chosen.has(id)));
+        const cancelBtn = el("button", "small", "Cancel");
+        cancelBtn.type = "button";
+        cancelBtn.dataset.selcancel = sec.key;
+        cancelBtn.onclick = () => {
+          delete selecting[sec.key];
+          delete picked[sec.key];
+          drawChecklist();
+          const back = checkHost && checkHost.querySelector('[data-selbtn="' + sec.key + '"]');
+          if (back) back.focus();
+        };
+        row.append(allBtn, rmBtn, cancelBtn);
+        bar.append(row);
+        return bar;
       }
       // One compact row: a real checkbox, the wording, a "(you)" tag where needed, then the ⋯ button.
       function boxEl(b) {
@@ -1530,21 +1621,36 @@
         const rec = c.boxes[b.id] || {};
         const st = rec.status || "";
         const open = Boolean(openExtras[b.id]);
-        const wrap = el("div", "item" + (st ? " " + st : ""));
+        const sel = Boolean(selecting[b.seckey]);
+        const on = sel && pickSet(b.seckey).has(b.id);
+        const wrap = el("div", "item" + (st ? " " + st : "") + (on ? " picked" : ""));
         wrap.dataset.box = b.id;
 
-        const lab = el("label", "chk");
+        const lab = el("label", sel ? "chk selchk" : "chk");
         const cb = el("input");
         cb.type = "checkbox";
-        cb.checked = st === "pass";
-        cb.dataset.check = b.id;
-        cb.onchange = () => {
-          setStatus(b.id, cb.checked ? "pass" : "");
-          drawChecklist(b.id);
-        };
         const words = el("span", "words");
         words.append(el("span", "wording", b.text));
         if (b.note) words.append(el("span", "hint", b.note));
+        if (sel) {
+          // A selection box for bulk remove. It never touches the item's status.
+          cb.checked = on;
+          cb.dataset.sel = b.id;
+          cb.setAttribute("aria-label", "Select to remove: " + b.text);
+          cb.onchange = () => {
+            const set = pickSet(b.seckey);
+            if (cb.checked) set.add(b.id);
+            else set.delete(b.id);
+            drawChecklist(b.id);
+          };
+        } else {
+          cb.checked = st === "pass";
+          cb.dataset.check = b.id;
+          cb.onchange = () => {
+            setStatus(b.id, cb.checked ? "pass" : "");
+            drawChecklist(b.id);
+          };
+        }
         lab.append(cb, words);
         wrap.append(lab);
 
@@ -1558,6 +1664,9 @@
         else if (st === "na") wrap.append(el("span", "tag na", "Not relevant"));
         if (st && rec.by === "ai") wrap.append(el("span", "tag who", "AI"));
         if (isStale(b, rec)) wrap.append(el("span", "tag stale", "Out of date"));
+        if (on) wrap.append(el("span", "tag fail", "To remove"));
+        // While picking, the row has no ⋯ button, so no status can be changed.
+        if (sel) return wrap;
 
         const more = el("button", "more", "⋯");
         more.type = "button";
@@ -1760,6 +1869,18 @@
         drawChecklist();
       }
 
+      // Removes one item from this entry: a built-in one is remembered as removed, an added one is dropped.
+      function dropBox(b) {
+        const s = entry.content.sections[b.seckey];
+        if (b.built) {
+          if (!s.removed.includes(b.id)) s.removed.push(b.id);
+        } else {
+          s.added = s.added.filter((a) => a.id !== b.id);
+        }
+        delete entry.content.boxes[b.id];
+        delete openExtras[b.id];
+      }
+
       async function removeBox(b) {
         const rec = entry.content.boxes[b.id] || {};
         const marked = rec.status ? " It is marked as " + statusLabel(rec.status) + "." : "";
@@ -1772,14 +1893,35 @@
           ],
         });
         if (!r) return;
-        const s = entry.content.sections[b.seckey];
-        if (b.built) {
-          if (!s.removed.includes(b.id)) s.removed.push(b.id);
-        } else {
-          s.added = s.added.filter((a) => a.id !== b.id);
-        }
-        delete entry.content.boxes[b.id];
-        delete openExtras[b.id];
+        dropBox(b);
+        markDirty();
+        drawChecklist();
+      }
+
+      // Bulk remove: every ticked item goes in one go, after a confirm. Statuses are left alone until then.
+      async function removeSelected(sec, ids) {
+        const n = ids.length;
+        if (!n) return;
+        const r = await popup({
+          title: "Remove " + n + (n === 1 ? " item" : " items") + "?",
+          text:
+            n +
+            (n === 1 ? " item" : " items") +
+            " from " +
+            sec.title +
+            " will be removed from this entry only, and there is no undo.\n\nTheir statuses and reasons go with them.",
+          buttons: [
+            { value: "remove", label: "Remove selected (" + n + ")", kind: "danger" },
+            { value: "__cancel", label: "Cancel", default: true },
+          ],
+        });
+        if (!r) return;
+        const c = entry.content;
+        const set = new Set(ids);
+        for (const b of boxList(c, sec.key)) if (set.has(b.id)) dropBox(b);
+        delete selecting[sec.key];
+        delete picked[sec.key];
+        addNotes[sec.key] = n === 1 ? "1 item removed." : n + " items removed.";
         markDirty();
         drawChecklist();
       }
