@@ -199,7 +199,7 @@ const MAKE_SYSTEM = [
   "text: one short sentence, at most 20 words, that a person can check: what the submission must have, do, show or avoid.",
   "source: the exact sentence copied word for word from the text the item came from. Never write a sentence that is not in that text.",
   "section: rubric for the judging rubric and its judging lenses, submission for the submission requirements (including eligibility and disqualification rules), sponsor for the sponsor tech.",
-  "Never make items out of prizes, award amounts, tracks, project ideas, example apps, schedules or sponsor marketing. Only keep rules the submission must meet.",
+  "Never make items out of prizes, award amounts, tracks, project ideas, example apps, schedules or sponsor marketing.",
   "If the pasted text already covers a rule, do not also return it from a link. Pasted text wins any conflict.",
   "Return an empty items list when nothing applies.",
 ].join(" ");
@@ -209,6 +209,29 @@ const squash = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 const tidy = (s) => String(s || "").replace(/\s+/g, " ").trim();
 const matchKey = (s) =>
   squash(s).replace(/^\[from link\]\s*/, "").replace(/[^a-z0-9]+/g, "");
+
+// Short forms that end with a full stop but do not end a sentence.
+const ABBREV = /\b(?:e\.g|i\.e|etc|vs|mr|mrs|ms|dr|prof|st|no|fig|approx|inc|ltd|co|u\.s|u\.k|a\.m|p\.m)\.$/i;
+// One line into its sentences: a full stop, ! or ? ends a sentence only when a space follows it,
+// so "3.5", "example.com" and "e.g." stay whole. Bullets and numbering are dropped.
+function sentences(line) {
+  const parts = [];
+  let buf = "";
+  for (let i = 0; i < line.length; i++) {
+    buf += line[i];
+    if (!/[.!?]/.test(line[i])) continue;
+    const rest = line.slice(i + 1);
+    if (rest && !/^\s/.test(rest)) continue;
+    if (line[i] === "." && ABBREV.test(buf)) continue;
+    if (/^\d{1,3}[.)]$/.test(buf.trim())) continue; // "1." is numbering, not a sentence end
+    parts.push(buf);
+    buf = "";
+  }
+  if (buf.trim()) parts.push(buf);
+  return parts
+    .map((s) => tidy(s.replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, "")))
+    .filter(Boolean);
+}
 
 // True only when the quoted sentence really appears in the text it claims to come from.
 function isQuoted(text, quote) {
@@ -376,7 +399,7 @@ export default async function handler(req, res) {
         linkKeys.add(it.key);
         sections[it.section].push({ text: "[from link] " + it.text, source: it.source });
       }
-      // Every pasted line that no kept suggestion's source sentence came from, so nothing is missed in silence.
+      // Every pasted sentence that no kept suggestion's source sentence came from, so nothing is missed in silence.
       const usedSources = [];
       for (const k of ["rubric", "submission", "sponsor"])
         for (const it of sections[k]) {
@@ -387,12 +410,13 @@ export default async function handler(req, res) {
       const seenLines = new Set();
       for (const p of pastes) {
         for (const rawLine of String(p.text || "").split(/\r?\n/)) {
-          const line = tidy(rawLine);
-          const key = matchKey(line);
-          if (!key || seenLines.has(key)) continue;
-          seenLines.add(key);
-          if (!usedSources.some((s) => s.includes(key) || key.includes(s)))
-            unused.push(line);
+          for (const one of sentences(rawLine)) {
+            const key = matchKey(one);
+            if (!key || seenLines.has(key)) continue;
+            seenLines.add(key);
+            if (!usedSources.some((s) => s.includes(key) || key.includes(s)))
+              unused.push(one);
+          }
         }
       }
       const dropped = cuts.noSource + cuts.notInText;
