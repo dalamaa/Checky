@@ -111,10 +111,12 @@
       .verdict.rejected { border-color: var(--red); background: var(--red-soft); }
       .verdict.rejected strong { color: var(--red); }
       .verdict.not-ready strong { color: var(--amber); }
-      .sec { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); margin: 1rem 0; overflow: hidden; }
+      .sec { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); margin: 1rem 0; overflow: hidden; scroll-margin-top: 7rem; }
       .sec-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.6rem; background: var(--green-soft); }
       .fold { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; border: 0; background: none; text-align: left; padding: 0.3rem 0.4rem; color: var(--green-dark); font-size: 1rem; min-height: 2.4rem; }
       .fold:hover { background: none; text-decoration: underline; }
+      .fold > span:first-child::after { content: " ▸"; font-size: 0.8em; opacity: 0.7; }
+      .fold[aria-expanded="true"] > span:first-child::after { content: " ▾"; }
       .count { font-size: 0.85rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
       .sec-body { padding: 0.2rem 0.85rem 0.9rem; }
       .sec-hint { color: var(--grey); font-size: 0.88rem; margin: 0.5rem 0 0; }
@@ -147,6 +149,8 @@
       .aialist { margin: 0.25rem 0 0.1rem 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--grey); }
       .aialist li { margin: 0.15rem 0; }
       .checklast { margin: 0.5rem 0 0; font-size: 0.9rem; font-weight: 600; }
+      button.gores { min-height: 0; padding: 0.3rem 0.7rem; font-size: 0.88rem; font-weight: 600; border-color: var(--green); color: var(--green-dark); background: var(--green-soft); }
+      .checklast button.gores { margin-left: 0.5rem; }
       .fail-links { margin: 0.3rem 0 0; padding-left: 1.2rem; font-size: 0.88rem; }
       .fail-links li { margin: 0.2rem 0; overflow-wrap: anywhere; }
       .picks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -580,7 +584,9 @@
       let entry = null;
       let savedSnap = "";
       let saveInfo = { kind: "saved", at: "" };
-      let folded = {};
+      // Which checklist sections are open in this entry. Every section starts collapsed when an
+      // entry is opened, and a section you open stays open while you work in it.
+      let opened = {};
       let openExtras = {};
       let addDrafts = {};
       let addNotes = {};
@@ -588,6 +594,8 @@
       let picked = {};
       let checkHost = null;
       let checkNote = { text: "", bad: false };
+      // The section "Go to results" just opened: the next time it is drawn it scrolls to it.
+      let scrollToSec = "";
       let saveEl = null;
       let saveBtnEl = null;
 
@@ -837,7 +845,7 @@
         checkHost = null;
         saveEl = null;
         saveBtnEl = null;
-        folded = {};
+        opened = {};
         const w = el("div", "wrap");
         const head = el("div", "row spread");
         head.append(el("h1", null, "My entries"));
@@ -1002,7 +1010,7 @@
         };
         savedSnap = snap();
         saveInfo = { kind: "saved", at: fmtTime(entry.updatedAt) };
-        folded = {};
+        opened = {};
         openExtras = {};
         addDrafts = {};
         addNotes = {};
@@ -1580,7 +1588,7 @@
         }
         if (out.n) {
           for (const k in out.by) {
-            delete folded[k];
+            opened[k] = true;
             addNotes[k] = "AI added " + out.by[k] + (out.by[k] === 1 ? " item." : " items.");
           }
           markDirty();
@@ -1655,12 +1663,24 @@
         body.append(row);
 
         const last = entry.content.readmeCheck;
+        // "Go to results": the checked section is collapsed like every other one, and it sits
+        // further down the page, so this opens it and scrolls to it.
+        const goBtn = () => {
+          const g = el("button", "small gores", "Go to results ↓");
+          g.type = "button";
+          g.dataset.gotoResults = last.section;
+          g.setAttribute("aria-label", "Go to results in " + (last.sectionTitle || last.section));
+          g.onclick = () => goToResults(last.section);
+          return g;
+        };
         if (last) {
+          if (last.section) row.append(goBtn());
           const p = el("p", "checklast");
           let t = "Last check: " + (CHECK_SOURCES[last.source] || "GitHub README");
           if (last.source === "github") t += " at commit " + (last.commit || "unknown");
           t += " · " + (last.sectionTitle || last.section) + " · " + (fmtWhen(last.at) || "time unknown");
           p.textContent = t;
+          if (last.section) p.append(goBtn());
           body.append(p);
           if (last.links.checked || last.links.failures.length)
             body.append(
@@ -1686,6 +1706,15 @@
         }
         box.append(body);
         return box;
+      }
+
+      // "Go to results": open the section that was checked and scroll down to it. The open state
+      // is kept for the entry, and the scroll happens as that section is drawn.
+      function goToResults(key) {
+        if (!key || !SECTIONS.some((s) => s.key === key)) return;
+        opened[key] = true;
+        scrollToSec = key;
+        drawChecklist();
       }
 
       const fmtWhen = (iso) => {
@@ -1974,11 +2003,13 @@
         const ss = sectionStats(entry.content, sec.key);
         const sel = Boolean(selecting[sec.key]);
         const wrap = el("section", "sec");
+        wrap.dataset.sec = sec.key;
         const top = el("div", "sec-top");
-        const closed = Boolean(folded[sec.key]);
+        const open = Boolean(opened[sec.key]);
         const fold = el("button", "fold");
         fold.type = "button";
-        fold.setAttribute("aria-expanded", String(!closed));
+        fold.dataset.fold = sec.key;
+        fold.setAttribute("aria-expanded", String(open));
         fold.setAttribute("aria-controls", "sec-" + sec.key);
         fold.append(el("span", null, sec.title));
         fold.append(el("span", "count", ss.p + " of " + ss.n + " passed"));
@@ -1997,7 +2028,7 @@
             } else {
               selecting[sec.key] = true;
               picked[sec.key] = new Set();
-              delete folded[sec.key];
+              opened[sec.key] = true;
             }
             drawChecklist();
           };
@@ -2005,13 +2036,20 @@
         }
         const body = el("div", "sec-body");
         body.id = "sec-" + sec.key;
-        body.hidden = closed;
+        body.hidden = !open;
         fold.onclick = () => {
-          folded[sec.key] = !folded[sec.key];
-          body.hidden = Boolean(folded[sec.key]);
-          fold.setAttribute("aria-expanded", String(!folded[sec.key]));
+          opened[sec.key] = !opened[sec.key];
+          body.hidden = !opened[sec.key];
+          fold.setAttribute("aria-expanded", String(Boolean(opened[sec.key])));
         };
         wrap.append(top, body);
+        // "Go to results": this is the section that was checked, so it was just opened for you.
+        if (scrollToSec === sec.key) {
+          scrollToSec = "";
+          if (typeof wrap.scrollIntoView === "function")
+            wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+          fold.focus();
+        }
         if (sec.hint) body.append(el("p", "sec-hint", sec.hint));
         if (!list.length) body.append(el("p", "sec-hint", "Nothing here yet. Type below and press Enter to add one."));
         if (sel) body.append(selectBarEl(sec, list));
@@ -2239,7 +2277,7 @@
           s.added.push({ id, text: line, source: "" });
         }
         addNotes[sec.key] = lines.length === 1 ? "Item added." : lines.length + " items added.";
-        delete folded[sec.key];
+        opened[sec.key] = true;
         markDirty();
         drawChecklist(null, sec.key);
       }

@@ -368,6 +368,20 @@ const LOOK_WHY =
 const LOOK_SKIP =
   /^(?:a|an|the|this|that|these|those|it|its|they|them|their|we|our|i|my|you|your|some|any|all|both|each|every|everything|anything|nothing|something|many|most|much|more|less|few|several|other|another|part|parts|bit|bits|piece|pieces|thing|things|stuff|data|value|values|number|numbers|figure|figures|sample|samples|here|there|now|today|currently|still|only|just|also|already|yet|soon|later|very|too|so|and|or|but|for|of|to|in|on|at|with|by|from|as|is|are|was|were|be|been|being|has|have|had|do|does|did|will|would|shall|should|can|could|may|might|must|not|no|yes|if|then|than|when|while|where|which|who|what|how|why|use|used|uses|using|get|gets|got|make|makes|made|run|runs|running|work|works|working|keep|kept|keeps|need|needs|needed|give|gives|given|show|shows|shown|out|up|off|down|because)$/i;
 
+// A line is only a "worth a look" line, never a fault, when it mentions something simulated,
+// mocked, hard-coded, a placeholder, unfinished or limited and has no hedge, apology, excuse or
+// defensive wording. "Parts were simulated" is worth a look; "No mock data here, everything is
+// real!" is defensive and stays a fault. The server sorts the lines itself, whatever the AI put
+// where.
+const LOOK_ONLY = new RegExp(LOOK_WORDS.source, "i");
+const LOOK_HEDGE =
+  /\b(?:no|not|real|should|might|only|just|due to|i think|maybe|perhaps|hopefully|aims? to|plans? to|apolog\w*|sorry|excuse\w*|unfortunately|we tried|ran out|for now|at the moment|so far|yet)\b/i;
+
+function lookOnly(line) {
+  const text = String(line || "");
+  return LOOK_ONLY.test(text) && !LOOK_HEDGE.test(text);
+}
+
 function lookNote(line) {
   const text = String(line || "");
   const words = tidy(text.replace(LOOK_WORDS, " "))
@@ -456,19 +470,26 @@ function readmeAnswer(out, ctx) {
     }
     if (!isReadmeSec) return res;
     const noExc = /no excuses|hedging|apolog/i.test(text);
-    // Worth a look: the AI's lines about something simulated, mocked, hard-coded, a placeholder,
-    // unfinished or limited. They are shown for the reader to decide, never as a fault: nothing
-    // here can set a status. Only lines that really are in the README are kept, and a line already
+    // Worth a look: lines about something simulated, mocked, hard-coded, a placeholder, unfinished
+    // or limited. They are shown for the reader to decide, never as a fault: nothing here can set
+    // a status. The server sorts them itself: a line the AI listed as a problem that is only one
+    // of these, with no hedge, apology, excuse or defensive wording, is moved out of the problem
+    // list and into here. Only lines that really are in the README are kept, and a line already
     // listed as a problem is not shown twice.
+    const moved = [];
     if (noExc) {
+      for (let i = lines.length - 1; i >= 0; i -= 1)
+        if (lookOnly(lines[i])) moved.unshift(lines.splice(i, 1)[0]);
       const look = [];
-      for (const one of Array.isArray(r.lookLines) ? r.lookLines : []) {
-        if (look.length >= README_LOOK_MAX) break;
+      const addLook = (one) => {
+        if (look.length >= README_LOOK_MAX) return;
         const t = quoteIn(one);
         if (!t || lines.some((x) => sameQuote(x, t)) || look.some((x) => sameQuote(x.line, t)))
-          continue;
+          return;
         look.push({ line: t, note: lookNote(t) });
-      }
+      };
+      for (const one of moved) addLook(one);
+      for (const one of Array.isArray(r.lookLines) ? r.lookLines : []) addLook(one);
       res.look = look;
     }
     const noHype = /no hype|jargon|developer lingo/i.test(text);
@@ -491,10 +512,11 @@ function readmeAnswer(out, ctx) {
       // These items are about the lines in the README, not about a mark, so nothing the mark rules
       // said about a quote or about missing text is ever part of what their row says.
       res.note = "";
-      // What the AI says it flagged, whether or not it is really in the README.
+      // What the AI says it flagged that is not in the README at all. A line that really is in the
+      // README is either in lines or was moved to Worth a look.
       const flagged = (Array.isArray(r.badLines) ? r.badLines : [])
         .map((x) => tidy(x))
-        .filter(Boolean);
+        .filter((x) => x && !quoteIn(x));
       const tell = (said) => (res.note ? res.note + " " : "") + said;
       if (lines.length) {
         res.status = "fail";
@@ -529,7 +551,9 @@ function readmeAnswer(out, ctx) {
         res.proof = "";
         return res;
       }
-      if (aiMark === "no" || aiMark === "partly") {
+      // A No or Partly the AI backed with lines the server moved out is about those lines alone,
+      // so it is not reported as a mark with no line under it: it goes to None found below.
+      if (!moved.length && (aiMark === "no" || aiMark === "partly")) {
         const told = missing || tidy(r.note);
         res.status = "cannot";
         res.reason =
@@ -543,8 +567,10 @@ function readmeAnswer(out, ctx) {
         return res;
       }
       // The AI's own mark decides this, not a mark left after the quote and missing rules: those
-      // rules are about a mark these rows never show.
-      if (aiMark === "yes" || aiMark === "na") {
+      // rules are about a mark these rows never show. And when every line the AI flagged was moved
+      // to Worth a look, its No or Partly was about those lines and nothing else, so the item is
+      // left as None found for the person to tick.
+      if (aiMark === "yes" || aiMark === "na" || moved.length) {
         res.note = tell("None found, tick if you agree.");
         return res;
       }
