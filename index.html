@@ -182,6 +182,15 @@
   .item.failed input[type="checkbox"] {
     border-color: var(--red);
   }
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  fieldset:disabled {
+    opacity: 0.5;
+  }
 </style>
 <main>
   <h1>Submission Ledger</h1>
@@ -189,6 +198,11 @@
     Tap a square to tick it. Tick only what you have proof for. An AI can never
     tick the “you” checks.
   </p>
+  <label>App password<input id="pass" type="password" /></label>
+  <p><button id="open-ledger">Open my ledger</button></p>
+  <p id="loadstate" role="status">Enter your password and open your ledger to start.</p>
+  <p id="upload-prompt"></p>
+  <fieldset id="ledger" disabled>
   <label>Checklist<select id="pick"></select></label>
   <p>
     <button id="newfull">New submission</button>
@@ -214,7 +228,6 @@
     folder on your computer: copy the instructions, paste them into Codex, then
     paste its answer here.
   </p>
-  <label>App password<input id="pass" type="password" /></label>
   <p>
     <button id="scan">Scan with Gemini</button>
     <button id="copy">Copy instructions for Codex</button>
@@ -232,6 +245,8 @@
   />
   <button id="add">Add check</button>
   <p><button id="reset">Clear this checklist</button></p>
+  <p><button id="save">💾 Save</button> <span id="savestate" role="status"></span></p>
+  </fieldset>
 </main>
 <script>
   const SECTIONS = [
@@ -339,36 +354,30 @@
     g: {},
     gb: "",
     t: {},
+    cr: "",
+    nc: "",
   });
   let D = { cur: "Submission 1", lists: { "Submission 1": blank(true) } };
-  try {
-    const saved = JSON.parse(localStorage.getItem("ledger2")),
-      old = JSON.parse(localStorage.getItem("ledger"));
-    if (saved) D = saved;
-    else if (old)
-      D.lists[D.cur] = {
-        base: true,
-        f: old.f,
-        m: old.m,
-        p: old.p,
-        r: old.r.map((text, i) => ({ id: "E." + (i + 1), text })),
-        n: old.r.length,
-      };
-  } catch (e) {}
-  for (const k in D.lists) {
-    const L = D.lists[k];
-    L.b = L.b || {};
-    L.bL = L.bL || ["", "", ""];
-    L.g = L.g || {};
-    L.gb = L.gb || "";
-    L.t = L.t || {};
-    L.q = L.q || {};
-  }
+  const fill = () => {
+    for (const k in D.lists) {
+      const L = D.lists[k];
+      L.b = L.b || {};
+      L.bL = L.bL || ["", "", ""];
+      L.g = L.g || {};
+      L.gb = L.gb || "";
+      L.t = L.t || {};
+      L.q = L.q || {};
+      L.cr = L.cr || "";
+      L.nc = L.nc || "";
+    }
+  };
   let S = D.lists[D.cur];
+  let version = 0; // database version this page last loaded or saved
+  let edits = 0;
+  let savedEdits = 0;
   const save = () => {
-    try {
-      localStorage.setItem("ledger2", JSON.stringify(D));
-    } catch (e) {}
+    edits++;
+    $("savestate").textContent = "Unsaved changes";
   };
   const $ = (id) => document.getElementById(id);
   const el = (tag, text, parent) => {
@@ -391,8 +400,8 @@
         }))
       : []
     ).concat(
-      { n: "R", t: "Event requirements", items: S.g.req || [] },
-      { n: "J", t: "Judging rubric", items: S.g.rub || [] },
+      { n: "R", t: "Requirements", items: S.g.req || [] },
+      { n: "J", t: "Rubric / assessment", items: S.g.rub || [] },
       { n: "E", t: "Your own checks", items: S.r },
     );
   const all = () => sections().flatMap((s) => s.items);
@@ -451,6 +460,8 @@
         save();
       };
     }
+    $("reply").value = S.cr || "";
+    $("rule").value = S.nc || "";
     $("b-sponsor").value = S.b.sponsor || "";
     $("b-req").value = S.b.requirements || "";
     $("b-rub").value = S.b.rubric || "";
@@ -775,7 +786,8 @@
       await navigator.clipboard.writeText(brief());
       say("Copied. Paste it into Codex.");
     } catch (e) {
-      $("reply").value = brief();
+      $("reply").value = S.cr = brief();
+      save();
       $("reply").select();
       say("Copy the text in the box, then clear the box.");
     }
@@ -814,7 +826,7 @@
     const v = $("rule").value.trim();
     if (!v) return;
     addCheck(v);
-    $("rule").value = "";
+    $("rule").value = S.nc = "";
     save();
     draw();
   };
@@ -846,5 +858,116 @@
     save();
     draw();
   };
+  $("reply").oninput = () => {
+    S.cr = $("reply").value;
+    save();
+  };
+  $("rule").oninput = () => {
+    S.nc = $("rule").value;
+    save();
+  };
+
+  async function store(body) {
+    const r = await fetch("api/data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, password: $("pass").value }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j)
+      throw Object.assign(
+        new Error((j && j.error) || "Request failed (" + r.status + ")."),
+        { status: r.status },
+      );
+    return j;
+  }
+  async function saveAll() {
+    const sending = edits;
+    $("save").disabled = true;
+    $("savestate").textContent = "Saving…";
+    try {
+      const j = await store({ action: "save", data: D, version });
+      version = j.version;
+      savedEdits = sending;
+      $("upload-prompt").textContent = "";
+      $("savestate").textContent =
+        edits === sending
+          ? "Saved at " + new Date().toLocaleTimeString()
+          : "Unsaved changes";
+    } catch (e) {
+      $("savestate").textContent =
+        (e.status === 409 ? "Not saved. " : "Save failed: ") + e.message;
+    } finally {
+      $("save").disabled = false;
+    }
+  }
+  function offerUpload() {
+    let copy;
+    try {
+      copy = JSON.parse(localStorage.getItem("ledger2"));
+    } catch (e) {
+      $("upload-prompt").textContent =
+        "This browser has an old copy that cannot be read. It was left alone.";
+      return;
+    }
+    if (!copy || !copy.lists) return;
+    el("span", "Your database is empty. ", $("upload-prompt"));
+    el("button", "Upload this browser’s copy", $("upload-prompt")).onclick =
+      async () => {
+        D = copy;
+        if (!D.lists[D.cur]) D.cur = Object.keys(D.lists)[0];
+        fill();
+        draw();
+        save();
+        const button = $("upload-prompt").querySelector("button");
+        button.disabled = true;
+        await saveAll();
+        button.disabled = false;
+      };
+  }
+  $("open-ledger").onclick = async () => {
+    if (!$("pass").value) return;
+    $("open-ledger").disabled = true;
+    $("loadstate").textContent = "Loading…";
+    try {
+      const j = await store({ action: "load" });
+      version = j.version;
+      if (j.data) {
+        D = j.data;
+        fill();
+        draw();
+      } else offerUpload();
+      $("ledger").disabled = false;
+      $("loadstate").textContent = "Ledger open.";
+    } catch (e) {
+      $("open-ledger").disabled = false;
+      $("loadstate").textContent = "Could not open: " + e.message;
+    }
+  };
+  $("save").onclick = () => {
+    const lines = Object.entries(D.lists).map(([name, L]) => {
+      const marks = Object.values(L.m || {});
+      const count = (x) => marks.filter((v) => v === x).length;
+      const proofs = Object.values(L.p || {}).filter(Boolean).length;
+      return (
+        name + ": " + count("P") + " ticked, " + count("F") + " failed, " +
+        proofs + " proof lines, " + (L.r || []).length + " of your own checks"
+      );
+    });
+    if (
+      confirm(
+        "Save everything on every checklist, including all text boxes?\n\n" +
+          lines.join("\n"),
+      )
+    )
+      saveAll();
+  };
+  window.addEventListener("beforeunload", (e) => {
+    if (edits !== savedEdits) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+  fill();
   draw();
 </script>
