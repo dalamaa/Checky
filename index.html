@@ -141,6 +141,14 @@
       button.more { flex: none; min-height: 0; padding: 0.1rem 0.55rem; font-size: 1.15rem; line-height: 1.25; border-color: var(--line); color: var(--grey); }
       button.more:hover, button.more[aria-expanded="true"] { color: var(--ink); border-color: var(--green); background: var(--green-soft); }
       .extras { flex-basis: 100%; margin: 0.35rem 0 0.2rem 1.85rem; padding-top: 0.5rem; border-top: 1px dashed var(--line); }
+      .aimark { flex-basis: 100%; margin: 0.1rem 0 0.15rem 1.85rem; font-size: 0.87rem; line-height: 1.4; color: var(--grey); }
+      .aimark .tag { margin: 0 0 0 0.4rem; }
+      .ainote { margin-top: 0.2rem; font-size: 0.85rem; color: var(--grey); }
+      .aialist { margin: 0.25rem 0 0.1rem 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--grey); }
+      .aialist li { margin: 0.15rem 0; }
+      .checklast { margin: 0.5rem 0 0; font-size: 0.9rem; font-weight: 600; }
+      .fail-links { margin: 0.3rem 0 0; padding-left: 1.2rem; font-size: 0.88rem; }
+      .fail-links li { margin: 0.2rem 0; overflow-wrap: anywhere; }
       .picks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
       button.pick { min-height: 0; padding: 0.3rem 0.75rem; font-size: 0.88rem; border-radius: 999px; }
       button.pick[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--cream); }
@@ -327,6 +335,8 @@
 
       const PROJECT_FIELDS = [
         ["pitch", "Core pitch", true, "One sentence: who it helps, what they can do and what pain it removes."],
+        ["must", "Must-have points (one per line)", true, "One point per line. These are sent with the README check."],
+        ["fn", "Sponsor function", false, "The one vital function of the sponsor tech that the app cannot work without."],
         ["readme", "README text", true, "Paste your README here."],
         ["repo", "Repo link", false, "https://github.com/..."],
         ["live", "Live link", false, "https://..."],
@@ -366,10 +376,72 @@
           project: {},
           sections: {},
           boxes: {},
+          readmeCheck: null,
         };
         for (const f of PROJECT_FIELDS) c.project[f[0]] = "";
         for (const s of SECTIONS) c.sections[s.key] = { added: [], removed: [], next: 1 };
         return c;
+      }
+
+      // The values a README mark was made from. Any change to them makes it Out of date.
+      const SNAP_KEYS = ["readme", "repo", "pitch", "must", "fn", "text"];
+      const snapOf = (project, text) => ({
+        readme: str(project.readme),
+        repo: str(project.repo),
+        pitch: str(project.pitch),
+        must: str(project.must),
+        fn: str(project.fn),
+        text: str(text),
+      });
+      const sameSnap = (a, b) => Boolean(a) && Boolean(b) && SNAP_KEYS.every((k) => str(a[k]) === str(b[k]));
+      const MARK_WORDS = ["yes", "partly", "no", "na", ""];
+      const CHECK_SOURCES = { github: "GitHub README", paste: "My pasted draft" };
+      const LINK_NOTE = "A working link does not prove it is public or correct.";
+
+      function normalizeMark(v) {
+        if (!v || typeof v !== "object") return null;
+        const rows = (x, keys) =>
+          Array.isArray(x)
+            ? x
+                .filter((y) => y && typeof y === "object")
+                .map((y) => {
+                  const o = {};
+                  for (const k of keys) o[k] = k === "covered" ? y.covered === true : str(y[k]);
+                  return o;
+                })
+            : [];
+        return {
+          mark: MARK_WORDS.includes(v.mark) ? v.mark : "",
+          quote: str(v.quote),
+          missing: str(v.missing),
+          note: str(v.note),
+          lines: Array.isArray(v.lines) ? v.lines.filter((x) => typeof x === "string").slice(0, 10) : [],
+          coverage: rows(v.coverage, ["point", "covered", "quote", "missing"]),
+          evidence: rows(v.evidence, ["quote", "how", "why"]),
+          snap: v.snap && typeof v.snap === "object" ? snapOf(v.snap, v.snap.text) : null,
+          suggest: v.suggest && typeof v.suggest === "object" ? { status: str(v.suggest.status), reason: str(v.suggest.reason), proof: str(v.suggest.proof) } : null,
+        };
+      }
+
+      function normalizeCheck(v) {
+        if (!v || typeof v !== "object") return null;
+        const l = v.links && typeof v.links === "object" ? v.links : {};
+        const num = (n) => (Number.isFinite(Number(n)) ? Math.max(0, Math.floor(Number(n))) : 0);
+        return {
+          source: v.source === "paste" ? "paste" : "github",
+          section: str(v.section),
+          sectionTitle: str(v.sectionTitle),
+          commit: str(v.commit),
+          at: str(v.at),
+          chars: num(v.chars),
+          links: {
+            checked: num(l.checked),
+            skipped: num(l.skipped),
+            failures: Array.isArray(l.failures)
+              ? l.failures.filter((x) => x && typeof x.url === "string").map((x) => ({ url: x.url, error: str(x.error) }))
+              : [],
+          },
+        };
       }
 
       function normalizeContent(c) {
@@ -406,9 +478,11 @@
             by: v.by === "you" || v.by === "ai" ? v.by : "",
             reason: str(v.reason),
             proof: str(v.proof),
-            ai: v.ai && typeof v.ai === "object" ? { readme: str(v.ai.readme), repo: str(v.ai.repo), text: str(v.ai.text) } : null,
+            ai: v.ai && typeof v.ai === "object" ? snapOf(v.ai, v.ai.text) : null,
+            mark: normalizeMark(v.mark),
           };
         }
+        out.readmeCheck = normalizeCheck(src.readmeCheck);
         return out;
       }
 
@@ -490,7 +564,7 @@
 
       function ensureBox(c, id) {
         if (c.boxes[id]) return c.boxes[id];
-        return (c.boxes[id] = { text: "", status: "", by: "", reason: "", proof: "", ai: null });
+        return (c.boxes[id] = { text: "", status: "", by: "", reason: "", proof: "", ai: null, mark: null });
       }
 
       // ---- state (the password lives in memory only, never in storage) ----
@@ -506,6 +580,7 @@
       let selecting = {};
       let picked = {};
       let checkHost = null;
+      let checkNote = { text: "", bad: false };
       let saveEl = null;
       let saveBtnEl = null;
 
@@ -583,9 +658,20 @@
           for (const f of cfg.fields || []) {
             const lab = el("label");
             lab.append(el("span", "lbl", f.label));
-            const inp = f.multiline ? el("textarea") : el("input");
-            inp.value = f.value || "";
-            if (f.placeholder) inp.placeholder = f.placeholder;
+            let inp;
+            if (Array.isArray(f.options)) {
+              inp = el("select");
+              for (const o of f.options) {
+                const opt = el("option", null, o.label);
+                opt.value = o.value;
+                inp.append(opt);
+              }
+              inp.value = f.value || (f.options[0] && f.options[0].value) || "";
+            } else {
+              inp = f.multiline ? el("textarea") : el("input");
+              inp.value = f.value || "";
+              if (f.placeholder) inp.placeholder = f.placeholder;
+            }
             lab.append(inp);
             inputs[f.key] = inp;
             d.append(lab);
@@ -915,6 +1001,7 @@
         addNotes = {};
         selecting = {};
         picked = {};
+        checkNote = { text: "", bad: false };
         activeTab = "want";
         drawEntry();
       }
@@ -1536,6 +1623,259 @@
         return boxList(c, key).some((b) => c.boxes[b.id] && c.boxes[b.id].status === "fail");
       }
 
+      // ---- Stage 3: check one section against the README ----
+      function readmeCheckEl() {
+        const box = el("section", "sec check");
+        const body = el("div", "sec-body");
+        body.append(el("h2", null, "Check my README"));
+        body.append(
+          el(
+            "p",
+            "muted",
+            "The AI reads the whole README and marks every item in one section: In README: Yes, Partly, No or Not needed, with a quote or what is missing. Only README readiness items can also be set to Passed, Failed or Can't verify. A status you set yourself is never changed.",
+          ),
+        );
+        const row = el("div", "row");
+        const btn = el("button", "primary", "Check my README");
+        btn.type = "button";
+        btn.dataset.readmeCheck = "1";
+        const msg = el("span", checkNote.bad ? "err" : "status");
+        msg.setAttribute("role", "status");
+        msg.dataset.readmeMsg = "1";
+        msg.textContent = checkNote.text;
+        btn.onclick = () => pickReadmeCheck(btn, msg);
+        row.append(btn, msg);
+        body.append(row);
+
+        const last = entry.content.readmeCheck;
+        if (last) {
+          const p = el("p", "checklast");
+          let t = "Last check: " + (CHECK_SOURCES[last.source] || "GitHub README");
+          if (last.source === "github") t += " at commit " + (last.commit || "unknown");
+          t += " · " + (last.sectionTitle || last.section) + " · " + (fmtWhen(last.at) || "time unknown");
+          p.textContent = t;
+          body.append(p);
+          if (last.links.checked || last.links.failures.length)
+            body.append(
+              el(
+                "p",
+                "muted",
+                "Checked " +
+                  last.links.checked +
+                  (last.links.checked === 1 ? " link" : " links") +
+                  " in the README" +
+                  (last.links.skipped ? ", and left " + last.links.skipped + " more out" : "") +
+                  ". " +
+                  LINK_NOTE,
+              ),
+            );
+          if (last.links.failures.length) {
+            body.append(el("p", "err", "Links that failed (" + last.links.failures.length + "):"));
+            const ul = el("ul", "fail-links");
+            for (const f of last.links.failures) ul.append(el("li", null, f.url + " — " + (f.error || "Could not be read.")));
+            body.append(ul);
+            body.append(el("p", "muted", LINK_NOTE));
+          }
+        }
+        box.append(body);
+        return box;
+      }
+
+      const fmtWhen = (iso) => {
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + fmtTime(iso);
+      };
+
+      function readmeCheckSections() {
+        const out = [];
+        for (const s of SECTIONS) {
+          const n = boxList(entry.content, s.key).length;
+          if (n) out.push({ key: s.key, title: s.title, n });
+        }
+        return out;
+      }
+
+      const sayCheck = (msg, text, bad) => {
+        checkNote = { text, bad: Boolean(bad) };
+        if (!msg) return;
+        msg.className = bad ? "err" : "status";
+        msg.textContent = text;
+      };
+
+      async function pickReadmeCheck(btn, msg) {
+        const secs = readmeCheckSections();
+        if (!secs.length) {
+          sayCheck(msg, "Nothing to check: every section is empty.", true);
+          return;
+        }
+        const defSec = secs.some((s) => s.key === "readme") ? "readme" : secs[0].key;
+        const r = await popup({
+          title: "Check my README",
+          text: "One section is sent per request, with the whole README. Pick which README to read and which section to check.",
+          fields: [
+            {
+              key: "source",
+              label: "Which README?",
+              value: "github",
+              options: [
+                { value: "github", label: "GitHub README — the root README of the repo link" },
+                { value: "paste", label: "My pasted draft — the README text in the My project tab" },
+              ],
+            },
+            {
+              key: "section",
+              label: "Section to check",
+              value: defSec,
+              options: secs.map((s) => ({ value: s.key, label: s.title + " (" + s.n + ")" })),
+            },
+          ],
+          buttons: [
+            { value: "go", label: "Check this README", kind: "primary" },
+            { value: "__cancel", label: "Cancel", default: true },
+          ],
+        });
+        if (!r) return;
+        await runReadmeCheck(r.inputs.source === "paste" ? "paste" : "github", r.inputs.section, btn, msg);
+      }
+
+      const AI_DONE = ["pass", "fail", "cannot"];
+
+      async function runReadmeCheck(source, secKey, btn, msg) {
+        const c = entry.content;
+        const sec = SECTIONS.find((s) => s.key === secKey);
+        const items = sec ? boxList(c, secKey) : [];
+        if (!sec || !items.length) {
+          sayCheck(msg, "Pick a section with at least one item. Nothing was changed.", true);
+          return;
+        }
+        if (source === "github" && !String(c.project.repo).trim()) {
+          sayCheck(msg, "Enter a GitHub repo link in the My project tab first. Nothing was changed.", true);
+          return;
+        }
+        if (source === "paste" && !String(c.project.readme).trim()) {
+          sayCheck(msg, "Paste your README in the My project tab first. Nothing was changed.", true);
+          return;
+        }
+        const facts = {
+          readme: c.project.readme,
+          repo: c.project.repo,
+          pitch: c.project.pitch,
+          must: c.project.must,
+          fn: c.project.fn,
+        };
+        const points = boxList(c, "rubric").map((b) => ({ id: b.id, text: b.text }));
+        if (btn) btn.disabled = true;
+        sayCheck(msg, source === "github" ? "Reading the GitHub README with AI…" : "Reading your pasted draft with AI…", false);
+        let j;
+        try {
+          j = await analyze({
+            mode: "readme",
+            source,
+            section: secKey,
+            items: items.map((b) => ({ id: b.id, text: b.text, you: b.you === true })),
+            points,
+            fields: facts,
+            brief: {
+              rubric: c.brief.rubric.trim(),
+              requirements: c.brief.requirements.trim(),
+              sponsor: c.brief.sponsor.trim(),
+            },
+          });
+        } catch (e) {
+          if (btn) btn.disabled = false;
+          sayCheck(msg, "Nothing was changed. " + e.message, true);
+          return;
+        }
+        if (btn) btn.disabled = false;
+        if (!entry || entry.content !== c) return;
+        if (j.tooLong) {
+          sayCheck(msg, "Nothing was checked. " + (j.message || "The README is too long to send in full."), true);
+          return;
+        }
+        const res = Array.isArray(j.items) ? j.items : [];
+        if (!res.length) {
+          sayCheck(msg, "Nothing was changed: the AI sent no marks back.", true);
+          return;
+        }
+        const at = new Date().toISOString();
+        const byId = new Map(items.map((b) => [b.id, b]));
+        const n = { yes: 0, partly: 0, no: 0, na: 0, none: 0, done: 0, kept: 0 };
+        for (const r of res) {
+          if (!r || typeof r.id !== "string") continue;
+          const b = byId.get(r.id);
+          if (!b) continue; // nothing that was not sent is ever touched
+          const rec = ensureBox(c, r.id);
+          const mark = MARK_WORDS.includes(r.mark) ? r.mark : "";
+          const one = {
+            mark,
+            quote: str(r.quote),
+            missing: str(r.missing),
+            note: str(r.note),
+            lines: Array.isArray(r.lines) ? r.lines.filter((x) => typeof x === "string").slice(0, 10) : [],
+            coverage: Array.isArray(r.coverage)
+              ? r.coverage.filter((x) => x && typeof x === "object").map((x) => ({ point: str(x.point), covered: x.covered === true, quote: str(x.quote), missing: str(x.missing) }))
+              : [],
+            evidence: Array.isArray(r.evidence)
+              ? r.evidence.filter((x) => x && typeof x === "object").map((x) => ({ quote: str(x.quote), how: str(x.how), why: str(x.why) }))
+              : [],
+            snap: snapOf(facts, b.text),
+            suggest: null,
+          };
+          rec.mark = one;
+          n[mark || "none"]++;
+          let st = AI_DONE.includes(r.status) ? r.status : "";
+          if (st && b.you && st === "pass") st = "cannot";
+          if (!st) continue;
+          if (rec.by === "you" && rec.status) {
+            // A status you set is never overwritten: the AI's answer is shown instead.
+            one.suggest = { status: st, reason: str(r.reason), proof: str(r.proof) };
+            n.kept++;
+            continue;
+          }
+          rec.status = st;
+          rec.by = "ai";
+          rec.reason = str(r.reason);
+          rec.proof = str(r.proof);
+          rec.ai = one.snap;
+          n.done++;
+        }
+        const links = j.links && typeof j.links === "object" ? j.links : {};
+        c.readmeCheck = normalizeCheck({
+          source,
+          section: secKey,
+          sectionTitle: sec.title,
+          commit: str(j.commit),
+          at,
+          chars: j.chars,
+          links,
+        });
+        markDirty();
+        const failed = c.readmeCheck.links.failures.length;
+        let t =
+          "Checked " +
+          CHECK_SOURCES[source] +
+          (source === "github" && j.commit ? " at commit " + j.commit : "") +
+          " for " +
+          sec.title +
+          ": " +
+          n.yes +
+          " Yes, " +
+          n.partly +
+          " Partly, " +
+          n.no +
+          " No, " +
+          n.na +
+          " Not needed" +
+          (n.none ? ", " + n.none + " Not checked" : "") +
+          ".";
+        if (n.kept)
+          t += " " + n.kept + (n.kept === 1 ? " status you set was" : " statuses you set were") + " left alone.";
+        if (failed) t += " " + failed + (failed === 1 ? " link failed." : " links failed.");
+        sayCheck(msg, t, false);
+        drawChecklist();
+      }
+
       function drawChecklist(focusId, focusAdd) {
         const host = checkHost;
         if (!host) return;
@@ -1552,6 +1892,7 @@
           ),
         );
         host.append(banner);
+        host.append(readmeCheckEl());
         host.append(el("h2", null, "Copy check prompt"));
         host.append(el("p", "muted", "Gives your coding AI the rubric, the requirements, the sponsor tech and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself."));
         const copyRow = el("div", "row");
@@ -1742,6 +2083,7 @@
         if (st && rec.by === "ai") wrap.append(el("span", "tag who", "AI"));
         if (isStale(b, rec)) wrap.append(el("span", "tag stale", "Out of date"));
         if (on) wrap.append(el("span", "tag fail", "To remove"));
+        if (rec.mark) wrap.append(markEl(b, rec.mark));
         // While picking, the row has no ⋯ button, so no status can be changed.
         if (sel) return wrap;
 
@@ -1902,14 +2244,66 @@
         return lab;
       }
 
-      // An AI result goes out of date when the README, the repo link or its wording changes.
+      // An AI result goes out of date when the README, the repo link, the pitch, the
+      // must-have points, the sponsor function or its wording changes.
       function isStale(b, rec) {
         if (!rec || rec.by !== "ai" || !rec.ai) return false;
-        return (
-          rec.ai.readme !== entry.content.project.readme ||
-          rec.ai.repo !== entry.content.project.repo ||
-          rec.ai.text !== b.text
-        );
+        return !sameSnap(rec.ai, snapOf(entry.content.project, b.text));
+      }
+      function markStale(b, mk) {
+        if (!mk || !mk.snap) return false;
+        return !sameSnap(mk.snap, snapOf(entry.content.project, b.text));
+      }
+
+      // The In README line: the mark, its quote or what is missing, and any lists the AI gave.
+      function markEl(b, mk) {
+        const box = el("div", "aimark");
+        const line = el("span");
+        const words = mk.mark === "yes" ? "Yes" : mk.mark === "partly" ? "Partly" : mk.mark === "no" ? "No" : mk.mark === "na" ? "Not needed" : "Not checked";
+        let t = "In README: " + words;
+        if ((mk.mark === "yes" || mk.mark === "partly") && mk.quote) t += " — “" + mk.quote + "”";
+        if ((mk.mark === "partly" || mk.mark === "no") && mk.missing) t += " · Missing: " + mk.missing;
+        line.textContent = t;
+        box.append(line);
+        if (markStale(b, mk)) {
+          const tag = el("span", "tag stale", "Out of date");
+          tag.title = "The README text, repo link, pitch, must-have points, sponsor function or the wording changed since this mark was made.";
+          box.append(tag);
+        }
+        if (mk.note) box.append(el("div", "ainote", mk.note));
+        if (mk.lines && mk.lines.length) {
+          const ul = el("ul", "aialist");
+          for (const l of mk.lines) ul.append(el("li", null, "“" + l + "”"));
+          box.append(ul);
+        }
+        if (mk.coverage && mk.coverage.length) {
+          const ul = el("ul", "aialist");
+          for (const c of mk.coverage)
+            ul.append(
+              el("li", null, c.point + " — " + (c.covered ? "covered: “" + c.quote + "”" : "not covered" + (c.missing ? ": " + c.missing : ""))),
+            );
+          box.append(ul);
+        }
+        if (mk.evidence && mk.evidence.length) {
+          const ul = el("ul", "aialist");
+          for (const e of mk.evidence) ul.append(el("li", null, "“" + e.quote + "” — how: " + e.how + " — why: " + e.why));
+          box.append(ul);
+        }
+        if (mk.suggest && mk.suggest.status) {
+          box.append(
+            el(
+              "div",
+              "ainote",
+              "The AI would have set this to " +
+                statusLabel(mk.suggest.status) +
+                " (" +
+                mk.suggest.reason +
+                (mk.suggest.proof ? " Proof: " + mk.suggest.proof : "") +
+                "). Your own status was kept.",
+            ),
+          );
+        }
+        return box;
       }
 
       function setStatus(id, v) {
