@@ -416,6 +416,13 @@
           missing: str(v.missing),
           note: str(v.note),
           lines: Array.isArray(v.lines) ? v.lines.filter((x) => typeof x === "string").slice(0, 10) : [],
+          look: Array.isArray(v.look)
+            ? v.look
+                .filter((x) => x && typeof x === "object")
+                .map((x) => ({ line: str(x.line), note: str(x.note) }))
+                .filter((x) => x.line)
+                .slice(0, 10)
+            : [],
           coverage: rows(v.coverage, ["point", "covered", "quote", "missing"]),
           evidence: rows(v.evidence, ["quote", "how", "why"]),
           snap: v.snap && typeof v.snap === "object" ? snapOf(v.snap, v.snap.text) : null,
@@ -1813,6 +1820,13 @@
             missing: str(r.missing),
             note: str(r.note),
             lines: Array.isArray(r.lines) ? r.lines.filter((x) => typeof x === "string").slice(0, 10) : [],
+            look: Array.isArray(r.look)
+              ? r.look
+                  .filter((x) => x && typeof x === "object")
+                  .map((x) => ({ line: str(x.line), note: str(x.note) }))
+                  .filter((x) => x.line)
+                  .slice(0, 10)
+              : [],
             coverage: Array.isArray(r.coverage)
               ? r.coverage.filter((x) => x && typeof x === "object").map((x) => ({ point: str(x.point), covered: x.covered === true, quote: str(x.quote), missing: str(x.missing) }))
               : [],
@@ -2270,25 +2284,55 @@
         return !sameSnap(mk.snap, snapOf(entry.content.project, b.text));
       }
 
+      // The three items about excuses, hype or old plans are checked by their quoted lines, not by
+      // a mark: their block shows the status, its reason and the quoted lines only. An "In README"
+      // mark and any warning about a quote or about missing text never appear on them. Like the
+      // server, this only applies in README readiness, where those items can have a status.
+      const linesItem = (b) =>
+        b.seckey === "readme" &&
+        /no excuses|hedging|apolog|no hype|jargon|developer lingo|old plans|removed features|coming soon/i.test(String(b.text || ""));
+      // A warning that belongs to a mark, kept off the line items even when it was stored earlier.
+      const markWarn =
+        /^The (?:quote the AI gave was not found in the README, so this item was not marked|AI did not say what is missing, so this item was not marked)\.\s*/;
       // The In README line: the mark, its quote or what is missing, and any lists the AI gave.
       function markEl(b, mk) {
         const box = el("div", "aimark");
-        const line = el("span");
-        const words = mk.mark === "yes" ? "Yes" : mk.mark === "partly" ? "Partly" : mk.mark === "no" ? "No" : mk.mark === "na" ? "Not needed" : "Not checked";
-        let t = "In README: " + words;
-        if ((mk.mark === "yes" || mk.mark === "partly") && mk.quote) t += " — “" + mk.quote + "”";
-        if ((mk.mark === "partly" || mk.mark === "no") && mk.missing) t += " · Missing: " + mk.missing;
-        line.textContent = t;
-        box.append(line);
+        const rec = (entry.content.boxes && entry.content.boxes[b.id]) || {};
+        const byLines = linesItem(b);
+        if (byLines) {
+          if (rec.status) {
+            box.append(
+              el("span", null, statusLabel(rec.status) + (rec.reason ? " — " + rec.reason : "")),
+            );
+          }
+        } else {
+          const line = el("span");
+          const words = mk.mark === "yes" ? "Yes" : mk.mark === "partly" ? "Partly" : mk.mark === "no" ? "No" : mk.mark === "na" ? "Not needed" : "Not checked";
+          let t = "In README: " + words;
+          if ((mk.mark === "yes" || mk.mark === "partly") && mk.quote) t += " — “" + mk.quote + "”";
+          if ((mk.mark === "partly" || mk.mark === "no") && mk.missing) t += " · Missing: " + mk.missing;
+          line.textContent = t;
+          box.append(line);
+        }
         if (markStale(b, mk)) {
           const tag = el("span", "tag stale", "Out of date");
           tag.title = "The README text, repo link, pitch, must-have points, sponsor function or the wording changed since this mark was made.";
           box.append(tag);
         }
-        if (mk.note) box.append(el("div", "ainote", mk.note));
+        const note = byLines ? String(mk.note || "").replace(markWarn, "").trim() : mk.note;
+        if (note) box.append(el("div", "ainote", note));
         if (mk.lines && mk.lines.length) {
           const ul = el("ul", "aialist");
           for (const l of mk.lines) ul.append(el("li", null, "“" + l + "”"));
+          box.append(ul);
+        }
+        // Worth a look: lines you decide about yourself. They never set a status, and a line that
+        // does not say which part or why says so on its own line.
+        if (mk.look && mk.look.length) {
+          box.append(el("div", "ainote", "Worth a look: you decide"));
+          const ul = el("ul", "aialist");
+          for (const l of mk.look)
+            ul.append(el("li", null, "“" + l.line + "”" + (l.note ? " — " + l.note : "")));
           box.append(ul);
         }
         if (mk.coverage && mk.coverage.length) {
