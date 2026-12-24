@@ -102,6 +102,61 @@ async function readRepo(link) {
   return { files, skipped, commit: sha.slice(0, 7) };
 }
 
+const LINK_CHAR_MAX = 20000;
+const LINK_TIME_MS = 15000;
+const stripHtml = (html) =>
+  html
+    .replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(nav|footer)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+
+async function fetchOneLink(url) {
+  let u;
+  try {
+    u = new URL(String(url));
+  } catch (e) {
+    return { url: String(url), error: "Not a valid link." };
+  }
+  if (u.protocol !== "https:")
+    return { url: u.href, error: "Only https links." };
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), LINK_TIME_MS);
+  let r;
+  try {
+    r = await fetch(u.href, {
+      headers: { "User-Agent": "submission-ledger" },
+      redirect: "follow",
+      signal: ac.signal,
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    return {
+      url: u.href,
+      error: ac.signal.aborted
+        ? "Took longer than 15s."
+        : "Could not fetch: " + e.message,
+    };
+  }
+  clearTimeout(timer);
+  if (!r.ok) return { url: u.href, error: "Refused (" + r.status + ")." };
+  const body = await r.text().catch(() => "");
+  const text = stripHtml(body).slice(0, LINK_CHAR_MAX);
+  if (text.length < 200)
+    return {
+      url: u.href,
+      error: "Very little text (" + text.length + " chars).",
+    };
+  return { url: u.href, text };
+}
+
 export default async function handler(req, res) {
   try {
     const {
@@ -110,6 +165,7 @@ export default async function handler(req, res) {
       fields = {},
       checks = [],
       brief = {},
+      links: eventLinks = [],
     } = req.body || {};
     if (
       req.method !== "POST" ||
@@ -117,6 +173,13 @@ export default async function handler(req, res) {
       password !== process.env.APP_PASSWORD
     )
       return res.status(401).json({ error: "Wrong password." });
+
+    if (mode === "links") {
+      const results = [];
+      for (const link of (eventLinks || []).slice(0, 3))
+        results.push(await fetchOneLink(link));
+      return res.json({ results });
+    }
 
     if (mode === "make") {
       const out = await gemini(

@@ -203,10 +203,10 @@
       id="b-sponsor"
       placeholder=".............................."
   /></label>
-  <label>Event requirements (optional)<textarea id="b-req"></textarea></label>
-  <label
-    >Judging rubric with weights (optional)<textarea id="b-rub"></textarea>
-  </label>
+  <label>Pasted event text (required)<textarea id="b-req"></textarea></label>
+  <label>Text from links (optional)<textarea id="b-rub"></textarea></label>
+  <div id="link-inputs"></div>
+  <p><button id="get-links">Get text from links</button></p>
   <p><button id="b-make">Turn brief into checks</button></p>
   <h2>Let an AI check it</h2>
   <p>
@@ -335,6 +335,7 @@
     r: [],
     n: 0,
     b: {},
+    bL: ["", "", ""],
     g: {},
     gb: "",
     t: {},
@@ -357,6 +358,7 @@
   for (const k in D.lists) {
     const L = D.lists[k];
     L.b = L.b || {};
+    L.bL = L.bL || ["", "", ""];
     L.g = L.g || {};
     L.gb = L.gb || "";
     L.t = L.t || {};
@@ -452,6 +454,20 @@
     $("b-sponsor").value = S.b.sponsor || "";
     $("b-req").value = S.b.requirements || "";
     $("b-rub").value = S.b.rubric || "";
+    $("link-inputs").textContent = "";
+    (S.bL || ["", "", ""]).forEach((v, i) => {
+      const inp = el(
+        "input",
+        null,
+        el("label", "Link " + (i + 1) + " (optional)", $("link-inputs")),
+      );
+      inp.value = v || "";
+      inp.placeholder = "https://";
+      inp.oninput = () => {
+        S.bL[i] = inp.value;
+        save();
+      };
+    });
     const list = $("list");
     list.textContent = "";
     heads = {};
@@ -707,12 +723,8 @@
     const btn = $("b-make");
     btn.disabled = true;
     try {
-      if (
-        !String(S.b.sponsor || "").trim() &&
-        !String(S.b.requirements || "").trim() &&
-        !String(S.b.rubric || "").trim()
-      )
-        return say("Fill in the brief first.");
+      if (!String(S.b.requirements || "").trim())
+        return say("Paste the event text first.");
       const j = await ask({ mode: "make", brief: S.b });
       if (S !== list) return say("You switched checklists. Try again.");
       rebuild(j);
@@ -722,6 +734,35 @@
           " requirements, " +
           S.g.rub.length +
           " rubric lines.",
+      );
+    } catch (e) {
+      say(e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $("get-links").onclick = async () => {
+    const list = S;
+    const btn = $("get-links");
+    const links = (S.bL || []).map((x) => x.trim()).filter(Boolean);
+    if (!links.length) return say("Add at least one link first.");
+    btn.disabled = true;
+    try {
+      const j = await ask({ mode: "links", links });
+      if (S !== list) return say("You switched checklists. Try again.");
+      const parts = [];
+      const errs = [];
+      for (const r of j.results || []) {
+        if (r.text) parts.push("=== " + r.url + " ===\n" + r.text);
+        else errs.push(r.url + ": " + r.error);
+      }
+      S.b.rubric = parts.join("\n\n");
+      $("b-rub").value = S.b.rubric;
+      save();
+      say(
+        errs.length
+          ? "Some links failed: " + errs.join("; ")
+          : "Text from links added.",
       );
     } catch (e) {
       say(e.message);
