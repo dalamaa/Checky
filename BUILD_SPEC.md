@@ -22,14 +22,16 @@ Always cream (#f7f2e3) with deep green (#1f5c3f), dark text (#17291f), fails in 
 3. **Entry**, three tabs:
    - **What judges want:** boxes to paste rubric/grading, submission requirements and sponsor tech; event links. Checkboxes made from them.
    - **My project:** core pitch, README, repo link, live link, video link and length limit, social post link, receipt/transaction link, video script.
-   - **Checklist:** collapsible sections with pass counts, and Copy check prompt.
+   - **Checklist:** collapsible sections with pass counts, one compact row per item, an Add item box under each section, and Copy check prompt.
 
 A Save button is always visible inside an entry. It opens our own pop-up (not a browser alert) to confirm. Show Unsaved changes / Saving / Saved at time / Save failed. Warn before leaving with unsaved changes.
 
 ## Checkboxes
-Each has: status (Not done, Passed, Failed, Can't verify, Not relevant), who marked it (You or AI), reason, proof line. Any box can be added (+), edited or removed (X). Everything works with no AI. "(you)" boxes can never be passed by AI. A tick without AI is labelled "You". Editing the README, repo link or a box's wording marks its AI result "Out of date".
+Every item is one compact row: a real checkbox, the wording, a small "(you)" tag where needed, and a "⋯" button. Ticking means Passed, marked by You. Unticking means Not done.
+"⋯" opens that row's extras, closed by default: Failed, Can't verify, Not relevant, reason, proof line, Edit and Remove. Picking Failed, Can't verify or Not relevant again clears it back to Not done. A closed row still shows Failed, Can't verify, Not relevant, "AI" or "Out of date" when true.
+Each item has a status (Not done, Passed, Failed, Can't verify, Not relevant), who marked it (You or AI), a reason and a proof line. Under each section there is an "Add item" box: type and press Enter. Pasting several lines makes one item per line, ignoring bullets and numbering. Any item can be re-worded (Edit) or removed (Remove, with confirm). Everything works with no AI. "(you)" items can never be passed by AI. Editing the README, repo link or an item's wording marks its AI result "Out of date".
 
-Entry is **Rejected** if a Match gate box or a required sponsor tech box fails. **Ready** only when every box is Passed or Not relevant (Approach: at least one Passed). Otherwise **Not ready**.
+Entry is **Rejected** if a Match gate item or a required sponsor tech item fails. **Ready** only when every item is Passed or Not relevant (Approach: at least one Passed). Otherwise **Not ready**.
 
 ## Starting checklist
 ### Match gate
@@ -127,14 +129,14 @@ Plus any made from the pasted requirements.
 - The video matches the app as it works now. (you)
 
 ## Copy check prompt
-Copies the rubric, requirements, sponsor tech and every box's wording. No ticks, statuses or past reasons. It says: check the actual code and README; trust no claim; change no files; answer each item PASS, FAIL or CAN'T VERIFY with file and line and what is missing; half done is FAIL; list anything built that was not asked for.
+Copies the rubric, requirements, sponsor tech and every item's wording. No ticks, statuses or past reasons. It says: check the actual code and README; trust no claim; change no files; answer each item PASS, FAIL or CAN'T VERIFY with file and line and what is missing; half done is FAIL; list anything built that was not asked for.
 
 ## AI
-- Make boxes from pasted text: one per requirement, keeping its source sentence. Never turn prizes or project ideas into boxes. Pasted text beats link text; mark link-only ones "[from link]". I review them before they are added. Do not duplicate existing boxes.
+- Make items from pasted text: one per requirement, keeping its source sentence. Never turn prizes or project ideas into items. Pasted text beats link text; mark link-only ones "[from link]". I review them before they are added. Do not duplicate existing items.
 - Check: a pass needs a quote that really exists in the README or cited file, verified by the server. No result means Can't verify. A README claim is not proof that code works.
 - If AI fails, say so plainly. Manual use carries on.
 
 ## Stages
 1. New screens, look, unlock, entries, manual checklist, Copy check prompt, saving each entry separately in Turso (one row each, version check per entry, password on every request). No AI.
-2. AI makes boxes from pasted text and links (reuse the link reader in api/analyze.js).
+2. AI makes items from pasted text and links (reuse the link reader in api/analyze.js).
 3. AI checks the README and repo.

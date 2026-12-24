@@ -63,7 +63,6 @@
       button.small { min-height: 0; padding: 0.25rem 0.55rem; font-size: 0.85rem; border-radius: 8px; }
       button.x { min-height: 0; padding: 0.2rem 0.5rem; font-size: 0.95rem; border-color: var(--line); color: var(--grey); }
       button.x:hover { color: var(--red); border-color: var(--red); background: var(--red-soft); }
-      button.plus { min-height: 0; width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; font-size: 1.3rem; line-height: 1; }
       button:disabled { opacity: 0.45; cursor: not-allowed; }
       button:disabled:hover { background: var(--panel); }
       button.primary:disabled:hover { background: var(--green); }
@@ -71,7 +70,7 @@
       label { display: block; margin: 0.9rem 0 0; }
       .lbl { display: block; font-weight: 600; margin-bottom: 0.3rem; }
       .sub { display: block; font-weight: 400; color: var(--grey); font-size: 0.88rem; margin: 0 0 0.35rem; }
-      input, textarea, select {
+      input:not([type="checkbox"]), textarea, select {
         font: inherit;
         color: var(--ink);
         background: var(--panel);
@@ -119,19 +118,32 @@
       .count { font-size: 0.85rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
       .sec-body { padding: 0.2rem 0.85rem 0.9rem; }
       .sec-hint { color: var(--grey); font-size: 0.88rem; margin: 0.5rem 0 0; }
-      .box { border-top: 1px solid var(--line); border-left: 4px solid transparent; padding: 0.8rem 0 0.8rem 0.7rem; }
-      .sec-body > .box:first-child { border-top: 0; }
-      .box.pass { border-left-color: var(--green); }
-      .box.fail { border-left-color: var(--red); }
-      .box.cannot { border-left-color: var(--amber); }
-      .box.na { border-left-color: var(--grey); }
-      .box-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: flex-start; justify-content: space-between; }
-      .wording { font-weight: 600; margin: 0; flex: 1; min-width: 12rem; }
-      .box-tools { display: flex; gap: 0.3rem; flex: none; }
-      .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.4rem 0 0; }
-      .tags:empty { display: none; }
-      .box-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
-      .box-row label { flex: 1; min-width: 9rem; }
+      .item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; padding: 0.4rem 0 0.4rem 0.55rem; border-left: 4px solid transparent; }
+      .item + .item { border-top: 1px solid var(--line); }
+      .item.pass { border-left-color: var(--green); }
+      .item.fail { border-left-color: var(--red); }
+      .item.cannot { border-left-color: var(--amber); }
+      .item.na { border-left-color: var(--grey); }
+      .chk { display: flex; align-items: flex-start; gap: 0.55rem; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
+      .chk input[type="checkbox"] { flex: none; width: 1.3rem; height: 1.3rem; margin: 0.1rem 0 0; accent-color: var(--green); }
+      .words { display: block; min-width: 0; }
+      .wording { display: block; font-weight: 600; font-size: 0.97rem; line-height: 1.35; }
+      .hint { display: block; font-size: 0.82rem; color: var(--grey); margin-top: 0.1rem; }
+      .item .tag { margin: 0; }
+      button.more { flex: none; min-height: 0; padding: 0.1rem 0.55rem; font-size: 1.15rem; line-height: 1.25; border-color: var(--line); color: var(--grey); }
+      button.more:hover, button.more[aria-expanded="true"] { color: var(--ink); border-color: var(--green); background: var(--green-soft); }
+      .extras { flex-basis: 100%; margin: 0.35rem 0 0.2rem 1.85rem; padding-top: 0.5rem; border-top: 1px dashed var(--line); }
+      .picks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+      button.pick { min-height: 0; padding: 0.3rem 0.75rem; font-size: 0.88rem; border-radius: 999px; }
+      button.pick[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--cream); }
+      .extras label { margin-top: 0.6rem; }
+      .tools { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.7rem; }
+      .addrow { margin-top: 0.55rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+      .addrow label { margin: 0; }
+      .addrow .lbl { font-size: 0.85rem; margin-bottom: 0.2rem; }
+      .addrow input { min-height: 2.4rem; }
+      .addnote { display: block; font-size: 0.85rem; color: var(--green-dark); margin: 0; }
+      .addnote:empty { display: none; }
       dialog.pop { border: 1px solid var(--green); border-radius: 14px; background: var(--cream); color: var(--ink); padding: 1.1rem; max-width: 26rem; width: calc(100% - 1.6rem); }
       dialog.pop::backdrop { background: rgba(23, 41, 31, 0.55); }
       dialog.pop h2 { margin: 0 0 0.4rem; }
@@ -148,7 +160,7 @@
         {
           key: "match",
           title: "Match gate",
-          hint: "If any box here is Failed, the entry is Rejected.",
+          hint: "If any item here is Failed, the entry is Rejected.",
           boxes: [
             "The README says the same thing as the core pitch.",
             "The app really does it, from start to finish.",
@@ -173,13 +185,13 @@
         {
           key: "rubric",
           title: "Rubric / what judges want",
-          hint: "Starts empty. Press + to add one box for each thing the rubric asks for.",
+          hint: "Starts empty. Type one item below for each thing the rubric asks for.",
           boxes: [],
         },
         {
           key: "approach",
           title: "Approach to solution",
-          hint: "At least one box here must be Passed before the entry can be Ready.",
+          hint: "At least one item here must be Passed before the entry can be Ready.",
           boxes: [
             "A new solution to an age-old problem.",
             "Responds to a change in demographics.",
@@ -190,7 +202,7 @@
         {
           key: "sponsor",
           title: "Sponsor tech",
-          hint: "If any box here is Failed, the entry is Rejected.",
+          hint: "If any item here is Failed, the entry is Rejected.",
           boxes: [
             "The app runs the vital function named, not just any part of the sponsor's tool.",
             "Clicking the main button runs that function.",
@@ -461,6 +473,9 @@
       let savedSnap = "";
       let saveInfo = { kind: "saved", at: "" };
       let folded = {};
+      let openExtras = {};
+      let addDrafts = {};
+      let addNotes = {};
       let checkHost = null;
       let saveEl = null;
       let saveBtnEl = null;
@@ -835,6 +850,9 @@
         savedSnap = snap();
         saveInfo = { kind: "saved", at: fmtTime(entry.updatedAt) };
         folded = {};
+        openExtras = {};
+        addDrafts = {};
+        addNotes = {};
         activeTab = "want";
         drawEntry();
       }
@@ -1020,15 +1038,15 @@
           const where = [];
           if (hasFail("match")) where.push("Match gate");
           if (hasFail("sponsor")) where.push("Sponsor tech");
-          return "A box is Failed in " + where.join(" and ") + ". Fix it, or mark it Passed if it now passes.";
+          return "An item is Failed in " + where.join(" and ") + ". Fix it, or tick it if it now passes.";
         }
-        if (s.verdict === "Ready") return "Every box is Passed or Not relevant, and at least one box in Approach to solution is Passed.";
+        if (s.verdict === "Ready") return "Every item is Passed or Not relevant, and at least one item in Approach to solution is Passed.";
         const bits = [];
         if (s.notdone) bits.push(s.notdone + " still Not done");
         if (s.cannot) bits.push(s.cannot + " Can't verify");
         if (s.failed) bits.push(s.failed + " Failed");
         let t = bits.length ? bits.join(", ") + "." : "";
-        if (!s.approachPass) t += (t ? " " : "") + "Approach to solution needs at least one Passed box.";
+        if (!s.approachPass) t += (t ? " " : "") + "Approach to solution needs at least one Passed item.";
         if (!t) t = "Nothing is Passed yet.";
         return t;
       }
@@ -1038,7 +1056,7 @@
         return boxList(c, key).some((b) => c.boxes[b.id] && c.boxes[b.id].status === "fail");
       }
 
-      function drawChecklist(focusId) {
+      function drawChecklist(focusId, focusAdd) {
         const host = checkHost;
         if (!host) return;
         const s = statsOf(entry.content);
@@ -1055,7 +1073,7 @@
         );
         host.append(banner);
         host.append(el("h2", null, "Copy check prompt"));
-        host.append(el("p", "muted", "Gives your coding AI the rubric, the requirements, the sponsor tech and every box's wording. No ticks, statuses or reasons. Paste it into your AI, then set the boxes yourself."));
+        host.append(el("p", "muted", "Gives your coding AI the rubric, the requirements, the sponsor tech and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself."));
         const copyRow = el("div", "row");
         const copyBtn = el("button", "primary", "Copy check prompt");
         copyBtn.type = "button";
@@ -1087,8 +1105,16 @@
         host.append(copyRow, promptBox);
         for (const sec of SECTIONS) host.append(sectionEl(sec));
         if (focusId) {
-          const target = host.querySelector('[data-select="' + focusId + '"]');
+          const moreSel = '[data-more="' + focusId + '"]';
+          const target =
+            (openExtras[focusId] && host.querySelector(moreSel)) ||
+            host.querySelector('[data-check="' + focusId + '"]') ||
+            host.querySelector(moreSel);
           if (target) target.focus();
+        }
+        if (focusAdd) {
+          const box = host.querySelector('[data-add="' + focusAdd + '"]');
+          if (box) box.focus();
         }
       }
 
@@ -1104,12 +1130,7 @@
         fold.setAttribute("aria-controls", "sec-" + sec.key);
         fold.append(el("span", null, sec.title));
         fold.append(el("span", "count", ss.p + " of " + ss.n + " passed"));
-        const plus = el("button", "plus", "+");
-        plus.type = "button";
-        plus.title = "Add a box to " + sec.title;
-        plus.setAttribute("aria-label", "Add a box to " + sec.title);
-        plus.onclick = () => addBox(sec);
-        top.append(fold, plus);
+        top.append(fold);
         const body = el("div", "sec-body");
         body.id = "sec-" + sec.key;
         body.hidden = closed;
@@ -1120,67 +1141,169 @@
         };
         wrap.append(top, body);
         if (sec.hint) body.append(el("p", "sec-hint", sec.hint));
-        if (!list.length) body.append(el("p", "sec-hint", "No boxes here yet. Press + to add one."));
+        if (!list.length) body.append(el("p", "sec-hint", "Nothing here yet. Type below and press Enter to add one."));
         for (const b of list) body.append(boxEl(b));
+        body.append(addItemEl(sec));
         return wrap;
       }
+      // One compact row: a real checkbox, the wording, a "(you)" tag where needed, then the ⋯ button.
       function boxEl(b) {
         const c = entry.content;
         const rec = c.boxes[b.id] || {};
         const st = rec.status || "";
-        const wrap = el("div", "box" + (st ? " " + st : ""));
+        const open = Boolean(openExtras[b.id]);
+        const wrap = el("div", "item" + (st ? " " + st : ""));
         wrap.dataset.box = b.id;
-        const head = el("div", "box-head");
-        head.append(el("p", "wording", b.text));
-        const tools = el("div", "box-tools");
-        const edit = el("button", "small", "Edit");
-        edit.type = "button";
-        edit.title = "Edit this box's wording";
-        edit.setAttribute("aria-label", "Edit the wording of: " + b.text);
-        edit.onclick = () => editWording(b);
-        const x = el("button", "x", "✕");
-        x.type = "button";
-        x.title = "Remove this box";
-        x.setAttribute("aria-label", "Remove the box: " + b.text);
-        x.onclick = () => removeBox(b);
-        tools.append(edit, x);
-        head.append(tools);
-        wrap.append(head);
-        if (b.note) wrap.append(el("p", "muted", b.note));
 
-        const tags = el("div", "tags");
-        if (b.you) {
-          const t = el("span", "tag you", "you");
-          t.title = "A person has to check this box. AI can never pass it.";
-          tags.append(t);
-        }
-        if (st) tags.append(el("span", "tag who", "Marked by: " + (rec.by === "ai" ? "AI" : "You")));
-        if (isStale(b, rec)) tags.append(el("span", "tag stale", "Out of date"));
-        wrap.append(tags);
-
-        const lab = el("label");
-        lab.append(el("span", "lbl", "Status"));
-        const sel = el("select");
-        sel.dataset.select = b.id;
-        for (const o of STATUSES) {
-          const opt = el("option", null, o.label);
-          opt.value = o.v;
-          sel.append(opt);
-        }
-        sel.value = st;
-        sel.onchange = () => {
-          setStatus(b.id, sel.value);
+        const lab = el("label", "chk");
+        const cb = el("input");
+        cb.type = "checkbox";
+        cb.checked = st === "pass";
+        cb.dataset.check = b.id;
+        cb.onchange = () => {
+          setStatus(b.id, cb.checked ? "pass" : "");
           drawChecklist(b.id);
         };
-        lab.append(sel);
+        const words = el("span", "words");
+        words.append(el("span", "wording", b.text));
+        if (b.note) words.append(el("span", "hint", b.note));
+        lab.append(cb, words);
         wrap.append(lab);
 
-        wrap.append(
-          lined(b, "Reason", "reason", rec.reason, "Why it passed, failed or can't be verified"),
-          lined(b, "Proof line", "proof", rec.proof, "File, line, link or command output that proves it"),
-        );
+        if (b.you) {
+          const t = el("span", "tag you", "(you)");
+          t.title = "A person has to check this. AI can never pass it.";
+          wrap.append(t);
+        }
+        if (st === "fail") wrap.append(el("span", "tag fail", "Failed"));
+        else if (st === "cannot") wrap.append(el("span", "tag cannot", "Can't verify"));
+        else if (st === "na") wrap.append(el("span", "tag na", "Not relevant"));
+        if (st && rec.by === "ai") wrap.append(el("span", "tag who", "AI"));
+        if (isStale(b, rec)) wrap.append(el("span", "tag stale", "Out of date"));
+
+        const more = el("button", "more", "⋯");
+        more.type = "button";
+        more.dataset.more = b.id;
+        more.setAttribute("aria-expanded", String(open));
+        more.setAttribute("aria-controls", "ex-" + b.id);
+        more.setAttribute("aria-label", "More choices for: " + b.text);
+        more.title = "Failed, Can't verify, Not relevant, reason, proof line, Edit or Remove";
+        more.onclick = () => {
+          openExtras[b.id] = !openExtras[b.id];
+          drawChecklist(b.id);
+        };
+        wrap.append(more);
+
+        if (open) wrap.append(extrasEl(b, rec, st));
         return wrap;
       }
+
+      // The row's extras, closed by default: the other three answers, reason, proof line, Edit, Remove.
+      function extrasEl(b, rec, st) {
+        const box = el("div", "extras");
+        const picks = el("div", "picks");
+        for (const [v, label] of [
+          ["fail", "Failed"],
+          ["cannot", "Can't verify"],
+          ["na", "Not relevant"],
+        ]) {
+          const on = st === v;
+          const btn = el("button", "pick", label);
+          btn.type = "button";
+          btn.setAttribute("aria-pressed", String(on));
+          btn.title = on ? "Click again to make this item Not done." : "Mark this item " + label + ".";
+          btn.onclick = () => {
+            setStatus(b.id, on ? "" : v);
+            drawChecklist(b.id);
+          };
+          picks.append(btn);
+        }
+        box.append(picks);
+        box.append(lined(b, "Reason", "reason", rec.reason, "Why it passed, failed or can't be verified"));
+        box.append(lined(b, "Proof line", "proof", rec.proof, "File, line, link or command output that proves it"));
+        const tools = el("div", "tools");
+        const edit = el("button", "small", "Edit wording");
+        edit.type = "button";
+        edit.setAttribute("aria-label", "Edit the wording of: " + b.text);
+        edit.onclick = () => editWording(b);
+        const rm = el("button", "small danger", "Remove item");
+        rm.type = "button";
+        rm.setAttribute("aria-label", "Remove the item: " + b.text);
+        rm.onclick = () => removeBox(b);
+        tools.append(edit, rm);
+        box.append(tools);
+        return box;
+      }
+
+      // The "Add item" box under each section: type and press Enter.
+      function addItemEl(sec) {
+        const row = el("div", "addrow");
+        const lab = el("label");
+        lab.append(el("span", "lbl", "Add item"));
+        const inp = el("input");
+        inp.type = "text";
+        inp.value = addDrafts[sec.key] || "";
+        inp.placeholder = "Type an item, then press Enter. Paste several lines to add them all.";
+        inp.setAttribute("aria-label", "Add an item to " + sec.title);
+        inp.setAttribute("enterkeyhint", "enter");
+        inp.dataset.add = sec.key;
+        const note = el("p", "addnote");
+        note.setAttribute("role", "status");
+        note.textContent = addNotes[sec.key] || "";
+        inp.oninput = () => {
+          addDrafts[sec.key] = inp.value;
+          if (addNotes[sec.key]) {
+            delete addNotes[sec.key];
+            note.textContent = "";
+          }
+        };
+        inp.onkeydown = (ev) => {
+          if (ev.key !== "Enter") return;
+          ev.preventDefault();
+          addLines(sec, inp.value);
+        };
+        lab.append(inp);
+        row.append(lab, note);
+        return row;
+      }
+
+      // One item per line. Bullets and numbering are dropped.
+      function parseLines(text) {
+        const out = [];
+        for (const raw of String(text).split(/\r?\n/)) {
+          let s = raw.trim();
+          let prev = null;
+          while (s && s !== prev) {
+            prev = s;
+            s = s
+              .replace(/^(?:[-*•·‣▪◦–—]\s+|\d{1,3}[.)]\s+|\(\d{1,3}\)\s+|[a-z][.)]\s+)/i, "")
+              .trim();
+          }
+          if (s) out.push(s);
+        }
+        return out;
+      }
+
+      function addLines(sec, text) {
+        const lines = parseLines(text);
+        if (!lines.length) {
+          addNotes[sec.key] = "Type the item first.";
+          drawChecklist(null, sec.key);
+          return;
+        }
+        const s = entry.content.sections[sec.key];
+        for (const line of lines) {
+          const id = sec.key + ".u" + s.next;
+          s.next += 1;
+          s.added.push({ id, text: line });
+        }
+        delete addDrafts[sec.key];
+        addNotes[sec.key] = lines.length === 1 ? "Item added." : lines.length + " items added.";
+        delete folded[sec.key];
+        markDirty();
+        drawChecklist(null, sec.key);
+      }
+
 
       function lined(b, label, key, value, placeholder) {
         const lab = el("label");
@@ -1226,10 +1349,10 @@
 
       async function editWording(b) {
         const r = await popup({
-          title: "Edit box wording",
-          text: "Changing the wording marks this box's AI result Out of date.",
-          fields: [{ key: "text", label: "Box wording", value: b.text, multiline: true, required: true }],
-          requiredMsg: "Write the box wording first.",
+          title: "Edit item wording",
+          text: "Changing the wording marks this item's AI result Out of date.",
+          fields: [{ key: "text", label: "Item wording", value: b.text, multiline: true, required: true }],
+          requiredMsg: "Write the item wording first.",
           buttons: [
             { value: "save", label: "Save wording", kind: "primary" },
             { value: "__cancel", label: "Cancel", default: true },
@@ -1242,35 +1365,14 @@
         drawChecklist();
       }
 
-      async function addBox(sec) {
-        const r = await popup({
-          title: "Add a box to " + sec.title,
-          text: "Write the check in your own words. It is saved with this entry.",
-          fields: [{ key: "text", label: "Box wording", required: true }],
-          requiredMsg: "Write the box wording first.",
-          buttons: [
-            { value: "add", label: "Add box", kind: "primary" },
-            { value: "__cancel", label: "Cancel", default: true },
-          ],
-        });
-        if (!r) return;
-        const s = entry.content.sections[sec.key];
-        const id = sec.key + ".u" + s.next;
-        s.next += 1;
-        s.added.push({ id, text: r.inputs.text });
-        delete folded[sec.key];
-        markDirty();
-        drawChecklist();
-      }
-
       async function removeBox(b) {
         const rec = entry.content.boxes[b.id] || {};
         const marked = rec.status ? " It is marked as " + statusLabel(rec.status) + "." : "";
         const r = await popup({
-          title: "Remove this box?",
+          title: "Remove this item?",
           text: b.text + marked + "\n\nIt is removed from this entry only, and there is no undo.",
           buttons: [
-            { value: "remove", label: "Remove box", kind: "danger" },
+            { value: "remove", label: "Remove item", kind: "danger" },
             { value: "__cancel", label: "Cancel", default: true },
           ],
         });
@@ -1282,6 +1384,7 @@
           s.added = s.added.filter((a) => a.id !== b.id);
         }
         delete entry.content.boxes[b.id];
+        delete openExtras[b.id];
         markDirty();
         drawChecklist();
       }
