@@ -144,12 +144,24 @@
       .addrow input { min-height: 2.4rem; }
       .addnote { display: block; font-size: 0.85rem; color: var(--green-dark); margin: 0; }
       .addnote:empty { display: none; }
-      dialog.pop { border: 1px solid var(--green); border-radius: 14px; background: var(--cream); color: var(--ink); padding: 1.1rem; max-width: 26rem; width: calc(100% - 1.6rem); }
+      dialog.pop { border: 1px solid var(--green); border-radius: 14px; background: var(--cream); color: var(--ink); padding: 1.1rem; max-width: 26rem; width: calc(100% - 1.6rem); max-height: 88vh; overflow-y: auto; }
       dialog.pop::backdrop { background: rgba(23, 41, 31, 0.55); }
       dialog.pop h2 { margin: 0 0 0.4rem; }
       .dlgrow { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1.1rem; }
       .promptbox { margin-top: 0.6rem; }
       .promptbox textarea { min-height: 10rem; font-size: 0.9rem; }
+      .aibox { margin-top: 1.1rem; }
+      .aibox .status, .aibox .err { margin: 0.45rem 0 0; }
+      dialog.pop.wide[open] { display: flex; flex-direction: column; overflow: hidden; max-width: 36rem; }
+      .suglist { flex: 1; min-height: 0; overflow-y: auto; margin-top: 0.4rem; padding-right: 0.2rem; }
+      .sug-group h3 { margin: 0.9rem 0 0.1rem; font-size: 1rem; color: var(--green); }
+      .sug-group:first-child h3 { margin-top: 0.2rem; }
+      .sug { padding: 0.5rem 0; border-top: 1px solid var(--line); }
+      .sugrow { display: flex; align-items: flex-start; gap: 0.55rem; }
+      .sugrow input[type="checkbox"] { flex: none; width: 1.3rem; height: 1.3rem; margin: 0.35rem 0 0; accent-color: var(--green); }
+      .sugrow input[type="text"] { flex: 1; min-width: 0; min-height: 2.3rem; padding: 0.3rem 0.5rem; }
+      .src { font-size: 0.85rem; color: var(--grey); margin: 0.5rem 0 0; }
+      .sug .src { margin: 0.25rem 0 0 1.85rem; }
     </style>
   </head>
   <body>
@@ -185,7 +197,7 @@
         {
           key: "rubric",
           title: "Rubric / what judges want",
-          hint: "Starts empty. Type one item below for each thing the rubric asks for.",
+          hint: "Starts empty. Use Make checkboxes with AI on the What judges want tab, or type one item below for each thing the rubric asks for.",
           boxes: [],
         },
         {
@@ -261,7 +273,7 @@
         {
           key: "submission",
           title: "Submission requirements",
-          hint: "Add boxes from the pasted requirements too, with the + button.",
+          hint: "Add items made from the pasted requirements too, below or with Make checkboxes with AI.",
           boxes: [
             "*Demo video exists, within the time limit.",
             "Social media post published.",
@@ -335,6 +347,9 @@
         return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       };
       const str = (v) => (typeof v === "string" ? v : "");
+      // The same wording again? Ignores case, punctuation, spacing and the "[from link]" mark.
+      const sameWording = (t) =>
+        String(t).toLowerCase().replace(/^\[from link\]\s*/i, "").replace(/[^a-z0-9]+/g, "");
 
       function blankContent() {
         const c = {
@@ -365,7 +380,9 @@
           const one = secs[s.key] && typeof secs[s.key] === "object" ? secs[s.key] : {};
           out.sections[s.key] = {
             added: Array.isArray(one.added)
-              ? one.added.filter((a) => a && typeof a.id === "string" && typeof a.text === "string")
+              ? one.added
+                  .filter((a) => a && typeof a.id === "string" && typeof a.text === "string")
+                  .map((a) => ({ id: a.id, text: a.text, source: str(a.source) }))
               : [],
             removed: Array.isArray(one.removed) ? one.removed.filter((x) => typeof x === "string") : [],
             next: Number.isFinite(Number(one.next)) && Number(one.next) > 0 ? Math.floor(Number(one.next)) : 1,
@@ -395,6 +412,7 @@
           you: raw[0] === "*",
           text: raw.replace(/^\*/, ""),
           note: NOTES[key + "." + (i + 1)] || "",
+          source: "",
         }));
 
       function boxList(c, key) {
@@ -411,6 +429,7 @@
             you: false,
             text: (c.boxes[a.id] && c.boxes[a.id].text) || a.text,
             note: "",
+            source: a.source || "",
           });
         return list;
       }
@@ -508,6 +527,37 @@
             (j && j.error) ||
             (r.status === 404
               ? "api/data.js was not found. It has to be deployed with the page."
+              : "The server sent an unexpected reply (" + r.status + ").");
+          throw Object.assign(new Error(msg), { status: r.status });
+        }
+        return j;
+      }
+      // Same reply handling as api(), for the AI endpoint.
+      async function analyze(body) {
+        let r;
+        try {
+          r = await fetch("api/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...body, password }),
+          });
+        } catch (e) {
+          throw new Error("Could not reach the server. Check your connection and try again.");
+        }
+        const raw = await r.text();
+        let j = null;
+        if (raw) {
+          try {
+            j = JSON.parse(raw);
+          } catch (e) {
+            j = null;
+          }
+        }
+        if (!r.ok || !j || j.error) {
+          const msg =
+            (j && j.error) ||
+            (r.status === 404
+              ? "api/analyze.js was not found. It has to be deployed with the page."
               : "The server sent an unexpected reply (" + r.status + ").");
           throw Object.assign(new Error(msg), { status: r.status });
         }
@@ -1000,8 +1050,17 @@
             markDirty();
           },
         });
+        const aiBox = el("div", "aibox");
+        const aiBtn = el("button", "primary", "Make checkboxes with AI");
+        aiBtn.type = "button";
+        const aiMsg = el("p", "status");
+        aiMsg.setAttribute("role", "status");
+        aiBtn.onclick = () => makeWithAI(aiBtn, aiMsg);
+        aiBox.append(aiBtn, aiMsg);
+        host.append(aiBox);
+        host.append(el("p", "muted", "Reads the three pasted boxes above, plus any event links below. Every suggestion is shown in a pop-up first, and only what you tick is added."));
         host.append(el("h2", null, "Event links"));
-        host.append(el("p", "muted", "Up to three links to the event page, rules or prize list. Nothing is read from these links yet."));
+        host.append(el("p", "muted", "Up to three links to the event page, rules or prize list. Extra context for Make checkboxes with AI. Pasted text wins if they disagree."));
         for (let i = 0; i < 3; i++)
           field(host, "Event link " + (i + 1) + " (optional)", {
             type: "url",
@@ -1013,6 +1072,325 @@
               markDirty();
             },
           });
+      }
+
+      // ---- Stage 2: AI makes checkboxes from the pasted text and event links ----
+      const AI_MAKE_SECTIONS = ["rubric", "submission", "sponsor"];
+      const sectionTitle = (key) => (SECTIONS.find((s) => s.key === key) || {}).title || key;
+      const countOf = (v) => Number(v).toLocaleString("en-US");
+
+      // Plain English for everything Stage 2 cut off or left out, so nothing is silent.
+      function cutNotes(cuts, limits, dropped) {
+        const out = [];
+        const c = cuts && typeof cuts === "object" ? cuts : null;
+        const L = limits && typeof limits === "object" ? limits : {};
+        const max = (v, d) => (Number(v) > 0 ? Number(v) : d);
+        const n = (v) => (Number(v) > 0 ? Math.floor(Number(v)) : 0);
+        const many = (v, one, rest) => countOf(v) + (v === 1 ? one : rest);
+        const pasteMax = max(L.paste, 12000);
+        const linkCount = max(L.links, 3);
+        const linkMax = max(L.linkText, 8000);
+        const itemMax = max(L.wording, 300);
+        const srcMax = max(L.source, 600);
+        const perSec = max(L.perSection, 40);
+        if (!c) {
+          if (n(dropped))
+            out.push(
+              many(n(dropped), " suggestion was", " suggestions were") +
+                " left out because the source sentence was not in your text.",
+            );
+          return out;
+        }
+        for (const name of Array.isArray(c.pastes) ? c.pastes : [])
+          out.push(
+            name +
+              " was longer than " +
+              countOf(pasteMax) +
+              " characters, so only the first " +
+              countOf(pasteMax) +
+              " characters were read and the rest was left out.",
+          );
+        if (n(c.extraLinks))
+          out.push(
+            "Only the first " +
+              linkCount +
+              " event links were read, so" +
+              many(n(c.extraLinks), " more link was", " more links were") +
+              " left out.",
+          );
+        for (const u of Array.isArray(c.linkText) ? c.linkText : [])
+          out.push(
+            "The page at " +
+              u +
+              " was longer than " +
+              countOf(linkMax) +
+              " characters, so only the first " +
+              countOf(linkMax) +
+              " characters were read and the rest was left out.",
+          );
+        if (n(c.wordings))
+          out.push(
+            many(n(c.wordings), " suggestion was", " suggestions were") +
+              " longer than " +
+              countOf(itemMax) +
+              " characters, so the wording was cut at " +
+              countOf(itemMax) +
+              " characters.",
+          );
+        if (n(c.sources))
+          out.push(
+            many(n(c.sources), " source sentence was", " source sentences were") +
+              " longer than " +
+              countOf(srcMax) +
+              " characters, so " +
+              (n(c.sources) === 1 ? "it was" : "they were") +
+              " cut at " +
+              countOf(srcMax) +
+              " characters before being checked against your text.",
+          );
+        if (n(c.noSource))
+          out.push(
+            many(n(c.noSource), " suggestion was", " suggestions were") +
+              " left out because there was no usable wording or source sentence.",
+          );
+        if (n(c.notInText))
+          out.push(
+            many(n(c.notInText), " suggestion was", " suggestions were") +
+              " left out because the source sentence was not found in your pasted text or the event links.",
+          );
+        if (n(c.duplicates))
+          out.push(
+            many(n(c.duplicates), " suggestion was", " suggestions were") +
+              " left out because the same wording was already listed.",
+          );
+        if (n(c.overCap))
+          out.push(
+            many(n(c.overCap), " suggestion was", " suggestions were") +
+              " left out because that section already had " +
+              countOf(perSec) +
+              " suggestions.",
+          );
+        return out;
+      }
+
+      async function makeWithAI(btn, msg) {
+        const c = entry.content;
+        const brief = {
+          rubric: c.brief.rubric.trim(),
+          requirements: c.brief.requirements.trim(),
+          sponsor: c.brief.sponsor.trim(),
+        };
+        const links = c.links.map((v) => v.trim()).filter(Boolean);
+        const say = (bad, text) => {
+          msg.className = bad ? "err" : "status";
+          msg.textContent = text;
+        };
+        if (!brief.rubric && !brief.requirements && !brief.sponsor && !links.length) {
+          say(true, "Paste the rubric, the submission requirements or the sponsor tech first.");
+          return;
+        }
+        btn.disabled = true;
+        say(
+          false,
+          links.length
+            ? "Reading the pasted text and the event links with AI…"
+            : "Reading the pasted text with AI…",
+        );
+        let j;
+        try {
+          j = await analyze({ mode: "make", brief, links });
+        } catch (e) {
+          btn.disabled = false;
+          say(
+            true,
+            "AI could not make checkboxes. " + e.message + " Nothing was added. You can still add items by hand in the Checklist tab.",
+          );
+          return;
+        }
+        btn.disabled = false;
+        if (!entry || entry.content !== c) return;
+        const secs = j.sections || {};
+        let incomplete = 0;
+        const groups = AI_MAKE_SECTIONS.map((key) => ({
+          key,
+          title: sectionTitle(key),
+          items: (Array.isArray(secs[key]) ? secs[key] : []).filter((x) => {
+            const ok = x && typeof x.text === "string" && typeof x.source === "string" && x.text.trim();
+            if (!ok) incomplete++;
+            return ok;
+          }),
+        }));
+        const total = groups.reduce((n, g) => n + g.items.length, 0);
+        const dropped = Number(j.dropped) || 0;
+        const linkErrors = Array.isArray(j.linkErrors) ? j.linkErrors : [];
+        const cutLines = cutNotes(j.cuts, j.limits, dropped);
+        if (incomplete)
+          cutLines.push(
+            countOf(incomplete) +
+              (incomplete === 1 ? " suggestion came" : " suggestions came") +
+              " back without a wording or source sentence, so " +
+              (incomplete === 1 ? "it was" : "they were") +
+              " left out.",
+          );
+        if (!total) {
+          let t = "The AI found no checkboxes in what you gave it.";
+          if (linkErrors.length) t += " Some event links could not be read.";
+          if (cutLines.length) t += " " + cutLines.join(" ");
+          say(false, t + " You can still add items by hand in the Checklist tab.");
+          return;
+        }
+        const approved = await suggestionDialog(groups, { cutLines, linkErrors });
+        if (!approved) {
+          say(false, "Nothing was added.");
+          return;
+        }
+        const added = addApproved(approved);
+        const why = [];
+        if (added.dup)
+          why.push(countOf(added.dup) + (added.dup === 1 ? " item is" : " items are") + " already in the checklist");
+        if (added.bad)
+          why.push(countOf(added.bad) + (added.bad === 1 ? " item had" : " items had") + " no wording in letters or numbers");
+        if (!added.n) {
+          say(true, "Nothing was added: " + (why.length ? why.join(", and ") : "nothing was ticked") + ".");
+          return;
+        }
+        const parts = AI_MAKE_SECTIONS.filter((k) => added.by[k]).map(
+          (k) => added.by[k] + " to " + sectionTitle(k),
+        );
+        let t = "Added " + added.n + (added.n === 1 ? " item: " : " items: ") + parts.join(", ") + ". Open the Checklist tab to tick them.";
+        if (why.length) t += " Left out: " + why.join(", and ") + ".";
+        say(false, t);
+      }
+
+      // One tick box and an editable wording per suggestion. Resolves null when cancelled,
+      // else the ticked suggestions. Nothing is added before the button is pressed.
+      function suggestionDialog(groups, info) {
+        return new Promise((resolve) => {
+          const d = el("dialog", "pop wide");
+          d.append(el("h2", null, "AI suggestions"));
+          d.append(el("p", "muted", "Tick what to keep. You can change the wording of any ticked item. Nothing is added until you press the button."));
+          for (const line of info.cutLines || [])
+            d.append(el("p", "muted", line));
+          for (const e of info.linkErrors || [])
+            d.append(el("p", "muted", "An event link could not be read (" + e.url + "): " + e.error));
+          const list = el("div", "suglist");
+          const rows = [];
+          for (const g of groups) {
+            if (!g.items.length) continue;
+            const block = el("div", "sug-group");
+            block.append(el("h3", null, g.title + " (" + g.items.length + ")"));
+            for (const it of g.items) {
+              const row = el("div", "sug");
+              const line = el("div", "sugrow");
+              const cb = el("input");
+              cb.type = "checkbox";
+              cb.checked = true;
+              cb.setAttribute("aria-label", "Add a suggestion to " + g.title);
+              const inp = el("input");
+              inp.type = "text";
+              inp.value = it.text;
+              inp.setAttribute("aria-label", "Wording of the suggestion for " + g.title);
+              line.append(cb, inp);
+              row.append(line);
+              row.append(el("p", "src", "Source: “" + it.source + "”"));
+              block.append(row);
+              rows.push({ cb, inp, key: g.key, source: it.source });
+            }
+            list.append(block);
+          }
+          d.append(list);
+          const errP = el("p", "err");
+          d.append(errP);
+          const foot = el("div", "dlgrow");
+          const addBtn = el("button", "primary", "Add ticked items");
+          addBtn.type = "button";
+          const cancelBtn = el("button", null, "Cancel");
+          cancelBtn.type = "button";
+          let done = false;
+          const finish = (v) => {
+            if (done) return;
+            done = true;
+            if (d.open) d.close();
+            d.remove();
+            resolve(v);
+          };
+          const ticked = () => rows.filter((r) => r.cb.checked);
+          const sync = () => {
+            const n = ticked().length;
+            addBtn.textContent = n === 1 ? "Add 1 ticked item" : "Add " + n + " ticked items";
+            addBtn.disabled = n === 0;
+          };
+          addBtn.onclick = () => {
+            const t = ticked();
+            const blank = t.find((r) => !r.inp.value.trim());
+            if (blank) {
+              errP.textContent = "Type the wording for every ticked item, or untick it.";
+              blank.inp.focus();
+              return;
+            }
+            finish(
+              t.map((r) => ({
+                section: r.key,
+                text: r.inp.value.replace(/\s+/g, " ").trim(),
+                source: r.source,
+              })),
+            );
+          };
+          cancelBtn.onclick = () => finish(null);
+          for (const r of rows) {
+            r.cb.onchange = sync;
+            r.inp.oninput = () => {
+              if (errP.textContent) errP.textContent = "";
+            };
+          }
+          foot.append(addBtn, cancelBtn);
+          d.append(foot);
+          d.addEventListener("cancel", (ev) => {
+            ev.preventDefault();
+            finish(null);
+          });
+          document.body.append(d);
+          sync();
+          d.showModal();
+          if (rows[0]) rows[0].cb.focus();
+        });
+      }
+
+      // Adds only the ticked suggestions. Existing items are never changed or repeated.
+      function addApproved(list) {
+        const c = entry.content;
+        const have = new Set();
+        for (const s of SECTIONS) for (const b of boxList(c, s.key)) have.add(sameWording(b.text));
+        const out = { n: 0, dup: 0, bad: 0, by: {} };
+        for (const a of list) {
+          const sec = SECTIONS.find((s) => s.key === a.section);
+          const text = String(a.text || "").replace(/\s+/g, " ").trim();
+          const key = sameWording(text);
+          if (!sec || !key) {
+            out.bad++;
+            continue;
+          }
+          if (have.has(key)) {
+            out.dup++;
+            continue;
+          }
+          have.add(key);
+          const s = c.sections[sec.key];
+          const id = sec.key + ".u" + s.next;
+          s.next += 1;
+          s.added.push({ id, text, source: String(a.source || "").trim() });
+          out.n++;
+          out.by[sec.key] = (out.by[sec.key] || 0) + 1;
+        }
+        if (out.n) {
+          for (const k in out.by) {
+            delete folded[k];
+            addNotes[k] = "AI added " + out.by[k] + (out.by[k] === 1 ? " item." : " items.");
+          }
+          markDirty();
+          if (activeTab === "checklist") drawChecklist();
+        }
+        return out;
       }
 
       function projectPanel(host) {
@@ -1219,6 +1597,7 @@
           picks.append(btn);
         }
         box.append(picks);
+        if (b.source) box.append(el("p", "src", "Source sentence: “" + b.source + "”"));
         box.append(lined(b, "Reason", "reason", rec.reason, "Why it passed, failed or can't be verified"));
         box.append(lined(b, "Proof line", "proof", rec.proof, "File, line, link or command output that proves it"));
         const tools = el("div", "tools");
@@ -1300,7 +1679,7 @@
         for (const line of lines) {
           const id = sec.key + ".u" + s.next;
           s.next += 1;
-          s.added.push({ id, text: line });
+          s.added.push({ id, text: line, source: "" });
         }
         addNotes[sec.key] = lines.length === 1 ? "Item added." : lines.length + " items added.";
         delete folded[sec.key];
