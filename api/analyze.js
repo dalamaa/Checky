@@ -233,16 +233,27 @@ function sentences(line) {
     .filter(Boolean);
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Whole words only: "Impact" never matches inside "Impactful", and a word that other words sit
+// around is not a match either. Both parts are already squashed.
+const says = (hay, q) =>
+  Boolean(q) && new RegExp("(?:^|[^a-z0-9])" + escapeRe(q) + "(?:$|[^a-z0-9])").test(hay);
+
+// The quote in the same shape as the text it claims to come from: lower case, no bullets,
+// numbering or wrap quotes.
+const quoteKey = (s) =>
+  squash(s)
+    .replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, "")
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "");
+
 // True only when the quoted sentence really appears in the text it claims to come from.
 function isQuoted(text, quote) {
   const hay = squash(text);
-  const q = squash(quote)
-    .replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, "")
-    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "");
+  const q = quoteKey(quote);
   if (!q) return false;
-  if (hay.includes(q)) return true;
+  if (says(hay, q)) return true;
   const bare = q.replace(/[.!?;:,…]+$/, "");
-  return bare.length > 0 && hay.includes(bare);
+  return bare.length > 0 && says(hay, bare);
 }
 
 export default async function handler(req, res) {
@@ -348,6 +359,8 @@ export default async function handler(req, res) {
       ];
       const sections = { rubric: [], submission: [], sponsor: [] };
       const pastedKeys = new Set();
+      // The source sentences of the kept suggestions, kept per pasted box.
+      const pastedSources = { rubric: [], submission: [], sponsor: [] };
       const linkOnly = [];
       for (const raw of out.items) {
         const said = tidy(raw && raw.text);
@@ -357,7 +370,7 @@ export default async function handler(req, res) {
         const text = said.slice(0, ITEM_MAX);
         const source = quoted.slice(0, SOURCE_MAX);
         const key = matchKey(text);
-        if (!key || source.length < 8) {
+        if (!key || !source) {
           cuts.noSource++;
           continue;
         }
@@ -373,6 +386,7 @@ export default async function handler(req, res) {
           }
           pastedKeys.add(key);
           sections[fromPaste.section].push({ text, source });
+          pastedSources[fromPaste.section].push(source);
           continue;
         }
         if (!linkTexts.some((l) => isQuoted(l.text, source))) {
@@ -399,23 +413,21 @@ export default async function handler(req, res) {
         linkKeys.add(it.key);
         sections[it.section].push({ text: "[from link] " + it.text, source: it.source });
       }
-      // Every pasted sentence that no kept suggestion's source sentence came from, so nothing is missed in silence.
+      // Every pasted sentence that no suggestion from the same box came from, so nothing is missed in silence.
+      // Only a whole-word source taken from the sentence counts: a word that sits inside another
+      // sentence, or a suggestion from a different box, never covers it.
       // The box it was pasted in travels with it, so a ticked one lands in the right section.
-      const usedSources = [];
-      for (const k of ["rubric", "submission", "sponsor"])
-        for (const it of sections[k]) {
-          const key = matchKey(it.source);
-          if (key) usedSources.push(key);
-        }
       const unused = [];
       const seenLines = new Set();
       for (const p of pastes) {
+        const fromBox = (pastedSources[p.section] || []).map(quoteKey).filter(Boolean);
         for (const rawLine of String(p.text || "").split(/\r?\n/)) {
           for (const one of sentences(rawLine)) {
             const key = matchKey(one);
             if (!key || seenLines.has(key)) continue;
             seenLines.add(key);
-            if (!usedSources.some((s) => s.includes(key) || key.includes(s)))
+            const line = squash(one);
+            if (!fromBox.some((src) => says(line, src)))
               unused.push({ section: p.section, text: one });
           }
         }

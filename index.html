@@ -1252,7 +1252,8 @@
           );
         if (!total && !unused.length) {
           let t = "The AI found no checkboxes in what you gave it.";
-          if (linkErrors.length) t += " Some event links could not be read.";
+          for (const e of linkErrors)
+            t += " An event link could not be read (" + e.url + "): " + e.error;
           if (cutLines.length) t += " " + cutLines.join(" ");
           say(false, t + " You can still add items by hand in the Checklist tab.");
           return;
@@ -1291,6 +1292,19 @@
             d.append(el("p", "muted", line));
           for (const e of info.linkErrors || [])
             d.append(el("p", "muted", "An event link could not be read (" + e.url + "): " + e.error));
+          // A sentence that already gave the checklist an item stays unticked, with a note, so one
+          // sentence never lands twice.
+          const haveSrc = new Set();
+          for (const s of SECTIONS)
+            for (const b of boxList(entry.content, s.key)) {
+              const k = sameWording(b.source || "");
+              if (k) haveSrc.add(k);
+            }
+          const already = (src) => {
+            const k = sameWording(src || "");
+            return Boolean(k) && haveSrc.has(k);
+          };
+          const HAVE_SRC = "You already have an item from this sentence";
           const list = el("div", "suglist");
           const rows = [];
           const skipped = [];
@@ -1302,9 +1316,10 @@
             for (const it of g.items) {
               const row = el("div", "sug");
               const line = el("div", "sugrow");
+              const used = already(it.source);
               const cb = el("input");
               cb.type = "checkbox";
-              cb.checked = true;
+              cb.checked = !used;
               cb.setAttribute("aria-label", "Add a suggestion to " + g.title);
               const inp = el("input");
               inp.type = "text";
@@ -1313,6 +1328,7 @@
               line.append(cb, inp);
               row.append(line);
               row.append(el("p", "src", "Source: “" + it.source + "”"));
+              if (used) row.append(el("p", "src", HAVE_SRC));
               block.append(row);
               rows.push({ cb, inp, key: g.key, source: it.source });
             }
@@ -1334,6 +1350,7 @@
             for (const it of info.unused) {
               const row = el("div", "sug");
               const line = el("div", "sugrow");
+              const used = already(it.text);
               const cb = el("input");
               cb.type = "checkbox";
               cb.checked = false;
@@ -1347,8 +1364,9 @@
               row.append(
                 el("p", "src", "Adds to " + sectionTitle(it.section) + ". Source: “" + it.text + "”"),
               );
+              if (used) row.append(el("p", "src", HAVE_SRC));
               block.append(row);
-              const r = { cb, inp, key: it.section, source: it.text };
+              const r = { cb, inp, key: it.section, source: it.text, used };
               rows.push(r);
               skipped.push(r);
             }
@@ -1376,9 +1394,10 @@
             addBtn.textContent = n === 1 ? "Add 1 ticked item" : "Add " + n + " ticked items";
             addBtn.disabled = n === 0;
             if (tickAllBtn) {
-              tickAllBtn.disabled = skipped.every((r) => r.cb.checked);
+              // Never ticks a sentence the checklist already has an item from.
+              tickAllBtn.disabled = skipped.every((r) => r.used || r.cb.checked);
               tickAllBtn.onclick = () => {
-                for (const r of skipped) r.cb.checked = true;
+                for (const r of skipped) if (!r.used) r.cb.checked = true;
                 sync();
               };
             }
