@@ -400,6 +400,7 @@ export default async function handler(req, res) {
         sections[it.section].push({ text: "[from link] " + it.text, source: it.source });
       }
       // Every pasted sentence that no kept suggestion's source sentence came from, so nothing is missed in silence.
+      // The box it was pasted in travels with it, so a ticked one lands in the right section.
       const usedSources = [];
       for (const k of ["rubric", "submission", "sponsor"])
         for (const it of sections[k]) {
@@ -415,7 +416,7 @@ export default async function handler(req, res) {
             if (!key || seenLines.has(key)) continue;
             seenLines.add(key);
             if (!usedSources.some((s) => s.includes(key) || key.includes(s)))
-              unused.push(one);
+              unused.push({ section: p.section, text: one });
           }
         }
       }

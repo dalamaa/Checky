@@ -1236,9 +1236,11 @@
         const dropped = Number(j.dropped) || 0;
         const linkErrors = Array.isArray(j.linkErrors) ? j.linkErrors : [];
         const unused = (Array.isArray(j.unused) ? j.unused : [])
-          .filter((x) => typeof x === "string")
-          .map((x) => x.replace(/\s+/g, " ").trim())
-          .filter(Boolean);
+          .map((x) => ({
+            section: x && AI_MAKE_SECTIONS.includes(x.section) ? x.section : "",
+            text: x && typeof x.text === "string" ? x.text.replace(/\s+/g, " ").trim() : "",
+          }))
+          .filter((x) => x.section && x.text);
         const cutLines = cutNotes(j.cuts, j.limits, dropped);
         if (incomplete)
           cutLines.push(
@@ -1248,7 +1250,7 @@
               (incomplete === 1 ? "it was" : "they were") +
               " left out.",
           );
-        if (!total) {
+        if (!total && !unused.length) {
           let t = "The AI found no checkboxes in what you gave it.";
           if (linkErrors.length) t += " Some event links could not be read.";
           if (cutLines.length) t += " " + cutLines.join(" ");
@@ -1291,6 +1293,8 @@
             d.append(el("p", "muted", "An event link could not be read (" + e.url + "): " + e.error));
           const list = el("div", "suglist");
           const rows = [];
+          const skipped = [];
+          let tickAllBtn = null;
           for (const g of groups) {
             if (!g.items.length) continue;
             const block = el("div", "sug-group");
@@ -1316,11 +1320,38 @@
           }
           if (info.unused && info.unused.length) {
             const block = el("div", "sug-group");
-            block.append(el("h3", null, "Lines not turned into checkboxes (" + info.unused.length + ")"));
-            block.append(el("p", "muted", "Every pasted line that no suggestion's source sentence came from. Headings can be listed here too."));
-            const ul = el("ul", "unusedlist");
-            for (const line of info.unused) ul.append(el("li", null, line));
-            block.append(ul);
+            block.append(el("h3", null, "Skipped by AI: tick to add (" + info.unused.length + ")"));
+            block.append(
+              el(
+                "p",
+                "muted",
+                "Pasted sentences the AI did not turn into checkboxes. Tick one to add it to the box it came from, with the sentence as its source. Nothing is ticked yet.",
+              ),
+            );
+            tickAllBtn = el("button", "small", "Tick all skipped");
+            tickAllBtn.type = "button";
+            block.append(tickAllBtn);
+            for (const it of info.unused) {
+              const row = el("div", "sug");
+              const line = el("div", "sugrow");
+              const cb = el("input");
+              cb.type = "checkbox";
+              cb.checked = false;
+              cb.setAttribute("aria-label", "Add this skipped sentence to " + sectionTitle(it.section));
+              const inp = el("input");
+              inp.type = "text";
+              inp.value = it.text;
+              inp.setAttribute("aria-label", "Wording of the skipped sentence for " + sectionTitle(it.section));
+              line.append(cb, inp);
+              row.append(line);
+              row.append(
+                el("p", "src", "Adds to " + sectionTitle(it.section) + ". Source: “" + it.text + "”"),
+              );
+              block.append(row);
+              const r = { cb, inp, key: it.section, source: it.text };
+              rows.push(r);
+              skipped.push(r);
+            }
             list.append(block);
           }
           d.append(list);
@@ -1344,6 +1375,13 @@
             const n = ticked().length;
             addBtn.textContent = n === 1 ? "Add 1 ticked item" : "Add " + n + " ticked items";
             addBtn.disabled = n === 0;
+            if (tickAllBtn) {
+              tickAllBtn.disabled = skipped.every((r) => r.cb.checked);
+              tickAllBtn.onclick = () => {
+                for (const r of skipped) r.cb.checked = true;
+                sync();
+              };
+            }
           };
           addBtn.onclick = () => {
             const t = ticked();
