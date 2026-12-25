@@ -10,6 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet" />
     <style>
       :root {
+        /* Look: a cooler, very light grey-green page, so the cream cards and inputs stand out. */
+        --page: #eef2ec;
         --cream: #f7f2e3;
         --panel: #fffdf4;
         --green: #1f5c3f;
@@ -27,7 +29,7 @@
       html { -webkit-text-size-adjust: 100%; }
       body {
         margin: 0;
-        background: var(--cream);
+        background: var(--page);
         color: var(--ink);
         font: 16px/1.55 "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
@@ -99,7 +101,8 @@
       .tag.stale, .tag.rejected, .tag.fail { color: var(--red); background: var(--red-soft); border-color: var(--red); }
       .tag.cannot { color: var(--amber); background: var(--amber-soft); border-color: var(--amber); }
       .tag.na { color: var(--grey); background: var(--cream); }
-      .entrybar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: flex-start; padding: 0.7rem 0 0.8rem; background: var(--cream); border-bottom: 1px solid var(--line); }
+      /* The sticky bar must match the page, or the cream page shows through as a band. */
+      .entrybar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: flex-start; padding: 0.7rem 0 0.8rem; background: var(--page); border-bottom: 1px solid var(--line); }
       .entrybar .who { flex: 1; min-width: 11rem; }
       .entrybar h1 { font-size: 1.25rem; margin: 0; }
       .hak { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.4rem 0 0; }
@@ -227,11 +230,34 @@
       @media (min-width: 60rem) {
         /* What judges want: the three paste boxes and the three event links side by side. */
         .fieldgrid, .eventgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        /* The paste boxes take about 40% of the screen height, never under 260px, and there is a
+           little more room above Event links and above the link boxes. Long text scrolls inside. */
+        .fieldgrid textarea { min-height: max(260px, 40vh); }
+        .tabpanel h2 { margin-top: 1.95rem; }
+        .eventgrid { margin-top: 0.9rem; }
+        /* Tighter chrome on a wide screen, so a 1440x800 screen still fits the tall paste boxes,
+           Event links and the link boxes without the page scrolling. */
+        .wrap.wide { padding: 0.75rem 1.1rem 0.85rem; }
+        .entrybar { padding: 0.4rem 0 0.45rem; }
+        .tabs { margin-top: 0.35rem; }
+        .fieldgrid label { margin-top: 0.4rem; }
+        .eventgrid label { margin-top: 0.45rem; }
+        .aibox { margin-top: 0.6rem; }
+        .tabpanel p.muted { margin: 0.32rem 0; }
         /* Checklist: left about two thirds, the sections; right about a third, the side panel. */
         .checkgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; }
         .checkside { position: sticky; top: 6rem; max-height: calc(100vh - 6.6rem); overflow-y: auto; margin-top: 0; }
         .checkmain > .sec:first-child { margin-top: 0; }
         .checkside .verdict { margin-top: 0; }
+        /* Side panel: Check my README, Copy check prompt and Copy rules for coding AI are the full
+           width of the panel, with 10px between them, and more room above How this works. */
+        .checkside .row { row-gap: 10px; }
+        .checkside > .row { margin-top: 10px; }
+        .checkside .checkblock { margin: 10px 0 0; }
+        .checkside .checkblock button.primary, .checkside > .row > button { width: 100%; }
+        /* An empty copy message leaves no line of its own, so the buttons sit exactly 10px apart. */
+        .checkside > .row > .status:empty { display: none; }
+        .checkside .how { margin-top: 1.7rem; }
       }
       @media (max-width: 45rem) {
         .entry { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; }
