@@ -33,6 +33,8 @@
         padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
       }
       .wrap { max-width: 46rem; margin: 0 auto; padding: 1.4rem 1.1rem 6rem; }
+      /* A wider page for What judges want and the two-column checklist on a desktop. */
+      .wrap.wide { max-width: 82rem; }
       h1 { font-size: 1.65rem; line-height: 1.2; margin: 0 0 0.35rem; color: var(--green); }
       h2 { font-size: 1.1rem; line-height: 1.3; margin: 1.8rem 0 0.4rem; color: var(--green); }
       h3 { margin: 0; font-size: 1.02rem; }
@@ -84,12 +86,14 @@
       select { min-height: 2.4rem; padding: 0.35rem 0.5rem; }
       .unlock { max-width: 22rem; margin: 0 auto; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 1.5rem 1.1rem 4rem; }
       .unlock .panel { margin-top: 1rem; }
-      .entries { margin-top: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); max-height: 34rem; overflow-y: auto; }
+      .entries { margin-top: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
       /* Look: entry list rows, section headers and checklist rows carry about a third less padding. */
-      .entry { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; padding: 0.57rem 0.67rem; border-top: 1px solid var(--line); }
+      /* One compact row on a desktop: the name, the count, the status, then the three small buttons,
+         all on one line, about 50px tall. The page scrolls, never the list. */
+      .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0.35rem 0.85rem; align-items: center; min-height: 3.1rem; padding: 0.57rem 0.67rem; border-top: 1px solid var(--line); }
       .entry:first-child { border-top: 0; }
-      .entry-main { min-width: 12rem; flex: 1; }
-      .progress { font-size: 0.92rem; color: var(--grey); margin: 0.15rem 0 0.3rem; }
+      .entry-main { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+      .progress { font-size: 0.92rem; color: var(--grey); white-space: nowrap; }
       .tag { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--grey); background: var(--cream); margin-right: 0.3rem; }
       .tag.you, .tag.who, .tag.ready, .tag.pass { color: var(--green-dark); background: var(--green-soft); border-color: var(--green); }
       .tag.stale, .tag.rejected, .tag.fail { color: var(--red); background: var(--red-soft); border-color: var(--red); }
@@ -128,8 +132,9 @@
       .item.fail { border-left-color: var(--red); }
       .item.cannot { border-left-color: var(--amber); }
       .item.na { border-left-color: var(--grey); }
-      .chk { display: flex; align-items: flex-start; gap: 0.55rem; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
-      .chk input[type="checkbox"] { flex: none; width: 1.3rem; height: 1.3rem; margin: 0.1rem 0 0; accent-color: var(--green); }
+      .chk { display: flex; align-items: flex-start; gap: 0.5rem; flex: 1; min-width: 0; margin: 0; cursor: pointer; padding: 0.18rem 0; }
+      /* Smaller checkbox, but the whole label stays the click area. */
+      .chk input[type="checkbox"] { flex: none; width: 1.05rem; height: 1.05rem; margin: 0.15rem 0 0; accent-color: var(--green); }
       /* Bulk remove: a red box with a dashed ring, never the green Passed tick. */
       .selchk input[type="checkbox"] { accent-color: var(--red); outline: 2px dashed var(--red); outline-offset: 1px; border-radius: 4px; }
       .item.picked { background: var(--red-soft); }
@@ -168,7 +173,6 @@
       .covquotes { font-style: italic; }
       .checklast { margin: 0.5rem 0 0; font-size: 0.9rem; font-weight: 600; }
       button.gores { min-height: 0; padding: 0.3rem 0.7rem; font-size: 0.88rem; font-weight: 600; border-color: var(--green); color: var(--green-dark); background: var(--green-soft); }
-      .checklast button.gores { margin-left: 0.5rem; }
       .fail-links { margin: 0.3rem 0 0; padding-left: 1.2rem; font-size: 0.88rem; }
       .fail-links li { margin: 0.2rem 0; overflow-wrap: anywhere; }
       .picks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -200,6 +204,45 @@
       .sugrow input[type="text"] { flex: 1; min-width: 0; min-height: 2.3rem; padding: 0.3rem 0.5rem; }
       .src { font-size: 0.85rem; color: var(--grey); margin: 0.5rem 0 0; }
       .sug .src { margin: 0.25rem 0 0 1.85rem; }
+      /* Desktop layout: My entries rows on one line, What judges want on one screen, the checklist
+         in two columns. Phones keep one column, and every tap button is at least 40px tall. */
+      /* `label { display: block }` above would otherwise beat the hidden attribute, so the "Prompt
+         text" box under each Copy button showed even when copying had not been blocked. */
+      [hidden] { display: none !important; }
+      .entry-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .entry-hak { color: var(--grey); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .entry .tools { display: flex; flex-wrap: nowrap; gap: 0.3rem; margin-top: 0; }
+      .fieldgrid, .eventgrid { display: grid; gap: 0 0.9rem; grid-template-columns: 1fr; }
+      /* Shorter paste boxes: long text scrolls inside its own box. */
+      .fieldgrid textarea { min-height: 4.6rem; }
+      .checkgrid { display: block; }
+      /* Right column of the checklist: the verdict, the counts, Check my README, the two Copy
+         buttons and the closed "How this works" link. */
+      .checkside { margin-top: 0.9rem; }
+      .checkblock { margin: 0.9rem 0 0; }
+      .how { margin: 0.9rem 0 0; font-size: 0.9rem; color: var(--grey); }
+      .how summary { cursor: pointer; font-weight: 600; color: var(--green-dark); padding: 0.2rem 0; }
+      .how ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+      .how li { margin: 0.25rem 0; }
+      @media (min-width: 60rem) {
+        /* What judges want: the three paste boxes and the three event links side by side. */
+        .fieldgrid, .eventgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        /* Checklist: left about two thirds, the sections; right about a third, the side panel. */
+        .checkgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; }
+        .checkside { position: sticky; top: 6rem; max-height: calc(100vh - 6.6rem); overflow-y: auto; margin-top: 0; }
+        .checkmain > .sec:first-child { margin-top: 0; }
+        .checkside .verdict { margin-top: 0; }
+      }
+      @media (max-width: 45rem) {
+        .entry { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; }
+        .entry-main { flex: 1 1 100%; }
+        .entry .tools { flex: 1 1 100%; }
+        button.small, button.more, button.meaning, button.pick, button.gores { min-height: 2.5rem; }
+        .chk { align-items: center; min-height: 2.4rem; }
+        .chk input[type="checkbox"] { margin: 0; }
+        .item { min-height: 2.5rem; align-items: center; }
+        .how summary { display: flex; align-items: center; min-height: 2.5rem; }
+      }
     </style>
   </head>
   <body>
@@ -216,8 +259,8 @@
           hint: "If any item here is Failed, the entry is Rejected.",
           boxes: [
             "The app does its main job from start to finish.",
-            "Every must-have is built, and everything the README claims works.",
-            "Nothing was added, dropped or swapped without my approval.",
+            "Every must-have is built, and what the README says it does really works.",
+            "The app still matches my plan: nothing extra, missing or changed.",
             "*Someone new can use the live app without help.",
             "*A fresh copy runs using only the README steps.",
             "Errors say what went wrong, and \"Success\" shows only when it really happened.",
@@ -645,6 +688,8 @@
       // Which checklist sections are open in this entry. Every section starts collapsed when an
       // entry is opened, and a section you open stays open while you work in it.
       let opened = {};
+      // The "How this works" link on the checklist: closed every time an entry is opened.
+      let helpOpen = false;
       let openExtras = {};
       let addDrafts = {};
       let addNotes = {};
@@ -971,18 +1016,20 @@
             say(err.message, true);
           }
         };
+        // One compact row: the name, "x of y passed", the status, then the three small buttons on
+        // the same line. About 50px tall on a desktop, and the page scrolls, not the list.
         const row = (e) => {
           const box = el("div", "entry");
           const main = el("div", "entry-main");
-          main.append(el("h3", null, e.name));
-          if (e.hackathon) main.append(el("div", "muted", e.hackathon));
-          main.append(el("div", "progress", e.passed + " of " + e.counted + " passed, " + e.failed + " failed"));
-          main.append(el("span", "tag " + verdictClass(e.verdict), e.verdict));
+          main.append(el("h3", "entry-name", e.name));
+          if (e.hackathon) main.append(el("span", "entry-hak", e.hackathon));
           box.append(main);
-          const tools = el("div", "row");
-          const open = el("button", "primary", "Open");
+          box.append(el("div", "progress", e.passed + " of " + e.counted + " passed, " + e.failed + " failed"));
+          box.append(el("span", "tag " + verdictClass(e.verdict), e.verdict));
+          const tools = el("div", "tools");
+          const open = el("button", "primary small", "Open");
           open.onclick = () => openEntry(e.id);
-          const ren = el("button", null, "Rename");
+          const ren = el("button", "small", "Rename");
           ren.onclick = async () => {
             const r = await popup({
               title: "Rename entry",
@@ -1004,7 +1051,7 @@
               say(err.message, true);
             }
           };
-          const del = el("button", "danger", "Delete");
+          const del = el("button", "small danger", "Delete");
           del.onclick = async () => {
             const r = await popup({
               title: "Delete \"" + e.name + "\"?",
@@ -1096,6 +1143,7 @@
         savedSnap = snap();
         saveInfo = { kind: "saved", at: fmtTime(entry.updatedAt) };
         opened = {};
+        helpOpen = false;
         openExtras = {};
         addDrafts = {};
         addNotes = {};
@@ -1191,6 +1239,8 @@
 
         function selectTab(key) {
           activeTab = key;
+          // The checklist needs the wider page: two columns on a desktop. My project keeps one column.
+          w.classList.toggle("wide", key !== "project");
           for (const k in btns) {
             const on = k === key;
             btns[k].setAttribute("aria-selected", String(on));
@@ -1219,10 +1269,13 @@
         return inp;
       }
 
+      // What judges want: the three paste boxes side by side on a desktop, then the AI button, then
+      // the three event links side by side. Long text scrolls inside its own box.
       function wantPanel(host) {
         const c = entry.content;
-        host.append(el("p", "muted", "Paste what the event says. These pastes and links stay with this entry."));
-        field(host, "Rubric or grading", {
+        const pastes = el("div", "fieldgrid");
+        host.append(pastes);
+        field(pastes, "Rubric or grading", {
           multiline: true,
           value: c.brief.rubric,
           placeholder: "Paste the judging rubric",
@@ -1231,7 +1284,7 @@
             markDirty();
           },
         });
-        field(host, "Submission requirements", {
+        field(pastes, "Submission requirements", {
           multiline: true,
           value: c.brief.requirements,
           placeholder: "Paste the submission requirements",
@@ -1240,7 +1293,7 @@
             markDirty();
           },
         });
-        field(host, "Sponsor integration", {
+        field(pastes, "Sponsor integration", {
           multiline: true,
           value: c.brief.sponsor,
           placeholder: "Paste what the sponsor asks for, or write the sponsor tool's name",
@@ -1256,12 +1309,18 @@
         aiMsg.setAttribute("role", "status");
         aiBtn.onclick = () => makeWithAI(aiBtn, aiMsg);
         aiBox.append(aiBtn, aiMsg);
+        aiBox.append(
+          el("p", "muted", "Suggestions open in a pop-up: only what you tick is added to the Checklist tab."),
+        );
         host.append(aiBox);
-        host.append(el("p", "muted", "Reads the three pasted boxes above, plus any event links below. Every suggestion is shown in a pop-up first, and only what you tick is added."));
+        const links = el("div", "eventgrid");
         host.append(el("h2", null, "Event links"));
-        host.append(el("p", "muted", "Up to three links to the event page, rules or prize list. Extra context for Make checkboxes with AI. Pasted text wins if they disagree."));
+        host.append(
+          el("p", "muted", "Optional, up to three. Extra context for Make checkboxes with AI; pasted text wins."),
+        );
+        host.append(links);
         for (let i = 0; i < 3; i++)
-          field(host, "Event link " + (i + 1) + " (optional)", {
+          field(links, "Event link " + (i + 1) + " (optional)", {
             type: "url",
             inputmode: "url",
             placeholder: "https://",
@@ -1723,17 +1782,11 @@
       }
 
       // ---- Stage 3: check one section against the README ----
+      // One button and no heading: the label already says what it does, and the short bullets live
+      // in the closed "How this works" link in the same column.
       function readmeCheckEl() {
-        const box = el("section", "sec check");
-        const body = el("div", "sec-body");
-        body.append(el("h2", null, "Check my README"));
-        body.append(
-          el(
-            "p",
-            "muted",
-            "The AI reads the whole README and judges by meaning, not by keywords: In README: Yes, Partly, No or Not needed, with a quote or what is missing. Each rubric item and each rubric point gets a score: 0/2 when the README does not mention it, 1/2 when the AI found a mention, and 2/2 only when you press “I checked it: meaningful”. The AI never gives more than 1/2, and the total is your readiness score, not the judges'. A submission requirement is Covered, Weak or Not covered. Only README readiness items can also be set to Passed, Failed or Can't verify. A status you set yourself is never changed.",
-          ),
-        );
+        const box = el("div", "checkblock");
+        const body = el("div");
         const row = el("div", "row");
         const btn = el("button", "primary", "Check my README");
         btn.type = "button";
@@ -1758,6 +1811,7 @@
           return g;
         };
         if (last) {
+          // One "Go to results ↓" button, next to the message: no second copy on the last check line.
           if (last.section) row.append(goBtn());
           const p = el("p", "checklast");
           let t = "Last check: " + (CHECK_SOURCES[last.source] || "GitHub README");
@@ -1765,7 +1819,6 @@
           if (last.model) t += " · " + modelName(last.model);
           t += " · " + (last.sectionTitle || last.section) + " · " + (fmtWhen(last.at) || "time unknown");
           p.textContent = t;
-          if (last.section) p.append(goBtn());
           body.append(p);
           if (last.images.total)
             body.append(
@@ -2104,14 +2157,12 @@
         drawChecklist();
       }
 
-      // One "copy this text" block: a button, a status line and the text in a box when the
-      // clipboard is blocked, so nothing is lost. No AI call.
-      function copyBlock(title, desc, makeText) {
+      // One "copy this text" block: one button, a status line and the text in a box when the
+      // clipboard is blocked, so nothing is lost. No heading: the button's own label names it. No AI call.
+      function copyBlock(title, makeText) {
         const frag = document.createDocumentFragment();
-        frag.append(el("h2", null, title));
-        frag.append(el("p", "muted", desc));
         const row = el("div", "row");
-        const btn = el("button", "primary", title);
+        const btn = el("button", null, title);
         btn.type = "button";
         const msg = el("span", "status");
         msg.setAttribute("role", "status");
@@ -2142,6 +2193,41 @@
         return frag;
       }
 
+      // The closed "How this works" link on the checklist: short bullets, no long help text. It
+      // stays closed until pressed, and stays as it was left while the section list is redrawn.
+      function howEl() {
+        const d = el("details", "how");
+        d.open = helpOpen;
+        d.ontoggle = () => {
+          helpOpen = d.open;
+        };
+        d.append(el("summary", null, "How this works"));
+        const ul = el("ul");
+        ul.append(
+          el(
+            "li",
+            null,
+            "Check my README marks the section you pick: In README is Yes, Partly, No or Not needed, with a quote or what is missing. A submission requirement is Covered, Weak or Not covered, and only README readiness items also get Passed, Failed or Can't verify.",
+          ),
+        );
+        ul.append(
+          el(
+            "li",
+            null,
+            "Rubric points and rubric items score 0/2 when the README does not mention them, 1/2 when the AI found a mention, and 2/2 only when you press “I checked it: meaningful”. The AI never gives more than 1/2.",
+          ),
+        );
+        ul.append(
+          el(
+            "li",
+            null,
+            "Your own ticks and statuses are never changed, and the AI never passes a (you) item. The check is your readiness score, not the judges'.",
+          ),
+        );
+        d.append(ul);
+        return d;
+      }
+
       function drawChecklist(focusId, focusAdd) {
         const host = checkHost;
         if (!host) return;
@@ -2157,23 +2243,18 @@
             s.passed + " passed, " + s.failed + " failed, " + s.cannot + " can't verify, " + s.notdone + " not done" + (s.na ? ", " + s.na + " not relevant" : ""),
           ),
         );
-        host.append(banner);
-        host.append(readmeCheckEl());
-        host.append(
-          copyBlock(
-            "Copy check prompt",
-            "Gives your coding AI the rubric, the requirements, the sponsor integration and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself.",
-            checkPrompt,
-          ),
-        );
-        host.append(
-          copyBlock(
-            "Copy rules for coding AI",
-            "Gives your coding AI the rules it must follow, then what you typed for the core pitch, must-haves, sponsor function, judging rubric, submission requirements and sponsor integration. No AI call. Paste it into your AI to make RULES.md.",
-            rulesPrompt,
-          ),
-        );
-        for (const sec of SECTIONS) host.append(sectionEl(sec));
+        // Desktop: the sections on the left, about two thirds, and the verdict, the counts, the
+        // three buttons and How this works on the right, about a third. The right column is sticky.
+        const side = el("aside", "checkside");
+        side.append(banner, readmeCheckEl());
+        side.append(copyBlock("Copy check prompt", checkPrompt));
+        side.append(copyBlock("Copy rules for coding AI", rulesPrompt));
+        side.append(howEl());
+        const main = el("div", "checkmain");
+        for (const sec of SECTIONS) main.append(sectionEl(sec));
+        const grid = el("div", "checkgrid");
+        grid.append(main, side);
+        host.append(grid);
         if (focusId) {
           const moreSel = '[data-more="' + focusId + '"]';
           const target =

@@ -14,15 +14,17 @@ It stops a builder submitting a project that misses what a hackathon asked for. 
 `index.html` (rewrite the screen from scratch), `api/analyze.js` (Gemini), `api/data.js` (Turso). Vercel. Env vars: APP_PASSWORD, GEMINI_API_KEY, TURSO_DATABASE_URL, TURSO_AUTH_TOKEN.
 
 ## Look
-Always cream (#f7f2e3) with deep green (#1f5c3f), dark text (#17291f), fails in red (#a32d20). No dark mode. Figtree font (Google Fonts) with a sans-serif fallback. Lots of space. Works on a phone. Each section header has one clear "v" chevron at the right: it points down when the section is closed and up when it is open, and there are no other arrows. Entry list rows, section headers and checklist rows carry about a third less padding than before, and every button stays at least 40px tall on a phone.
+Always cream (#f7f2e3) with deep green (#1f5c3f), dark text (#17291f), fails in red (#a32d20). No dark mode. Figtree font (Google Fonts) with a sans-serif fallback. Lots of space. Works on a phone. Each section header has one clear "v" chevron at the right: it points down when the section is closed and up when it is open, and there are no other arrows. Entry list rows, section headers and checklist rows carry about a third less padding than before, and every button stays at least 40px tall on a phone. On a wide screen the page is wider than on a phone; on a phone every screen is one column, with the same text and buttons in the same order.
 
 ## Screens
 1. **Unlock:** a centred password box only. Nothing else exists on screen until the server accepts it. A refresh asks again.
-2. **My entries:** New entry (opens a pop-up; name is required; hackathon optional), search by name, scrolling list after about 10, each with progress (e.g. "12 of 30 passed, 3 failed") and Open, Rename, Delete (with confirm).
+2. **My entries:** New entry (opens a pop-up; name is required; hackathon optional), search by name, one compact row per entry about 50px tall on a wide screen: the name, "x of y passed, n failed", the status tag, then small Open, Rename, Delete (with confirm) on the same line. The page itself scrolls; there is no scrolling box inside the list.
 3. **Entry**, three tabs:
-   - **What judges want:** boxes to paste rubric/grading, submission requirements and sponsor integration; a Make checkboxes with AI button under them; event links. Checkboxes made from them.
+   - **What judges want:** boxes to paste rubric/grading, submission requirements and sponsor integration; a Make checkboxes with AI button under them; event links. On a wide screen the three boxes sit side by side and the whole tab fits on one screen with no scrolling. Checkboxes made from them.
    - **My project:** core pitch, must-have points (one per line), sponsor function, README, repo link, live link, video link and length limit, social post link, receipt/transaction link, video script.
-   - **Checklist:** collapsible sections with pass counts, one compact row per item, an Add item box under each section, a Select button per section for bulk remove, Copy check prompt and Copy rules for coding AI. Every section starts collapsed each time an entry is opened, and a section you open stays open while you work in that entry.
+   - **Checklist:** collapsible sections with pass counts, one compact row per item, an Add item box under each section, a Select button per section for bulk remove. On a wide screen the sections take the left two thirds and a side panel takes the right third, staying in view as the sections scroll. Every section starts collapsed each time an entry is opened, and a section you open stays open while you work in that entry.
+
+     The side panel holds the status (for example Rejected) with the reason and the counts, Check my README, Go to results, Copy check prompt and Copy rules for coding AI. Each action is one button with its own name: no heading repeats it and no long paragraph explains it. Under them, a closed "How this works" link opens three short bullets: the AI only marks a row and never ticks your own; what 0/2, 1/2 and 2/2 mean; and your own ticks are never changed.
 
 A Save button is always visible inside an entry. It opens our own pop-up (not a browser alert) to confirm. Show Unsaved changes / Saving / Saved at time / Save failed. Warn before leaving with unsaved changes.
 
@@ -70,8 +72,8 @@ Match gate, Intention and scope and App readiness are gone as well: they are one
 
 ### Project check
 - The app does its main job from start to finish.
-- Every must-have is built, and everything the README claims works.
-- Nothing was added, dropped or swapped without my approval.
+- Every must-have is built, and what the README says it does really works.
+- The app still matches my plan: nothing extra, missing or changed.
 - Someone new can use the live app without help. (you)
 - A fresh copy runs using only the README steps. (you)
 - Errors say what went wrong, and "Success" shows only when it really happened.
