@@ -148,6 +148,13 @@
       .ainote { margin-top: 0.2rem; font-size: 0.85rem; color: var(--grey); }
       .aialist { margin: 0.25rem 0 0.1rem 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--grey); }
       .aialist li { margin: 0.15rem 0; }
+      /* Stage 3: one rubric point or submission requirement per line: Covered, Weak or Not covered. */
+      .covlist li.cov { margin: 0.3rem 0; }
+      .covhead { font-weight: 600; color: var(--ink); }
+      .cov.weak .covhead { color: #8a5a00; }
+      .cov.not .covhead { color: var(--red); }
+      .covshows, .covquotes, .covheading, .covbetter { margin-top: 0.1rem; }
+      .covquotes { font-style: italic; }
       .checklast { margin: 0.5rem 0 0; font-size: 0.9rem; font-weight: 600; }
       button.gores { min-height: 0; padding: 0.3rem 0.7rem; font-size: 0.88rem; font-weight: 600; border-color: var(--green); color: var(--green-dark); background: var(--green-soft); }
       .checklast button.gores { margin-left: 0.5rem; }
@@ -288,6 +295,8 @@
             "Every main feature is described.",
             "*Setup commands, settings and links work with the latest code.",
             "No old plans, removed features or \"coming soon\".",
+            // Added at the end so the ids of the items above never move.
+            "Shows how each submission requirement is met.",
           ],
         },
         {
@@ -401,6 +410,24 @@
       const MARK_WORDS = ["yes", "partly", "no", "na", ""];
       const CHECK_SOURCES = { github: "GitHub README", paste: "My pasted draft" };
       const LINK_NOTE = "A working link does not prove it is public or correct.";
+      // Stage 3: the README check only. Gemini 3.8 Flash with high thinking is the default and
+      // Gemini 3.6 Flash is the choice. Making checkboxes keeps the model it always used.
+      const README_MODELS = [
+        { value: "gemini-3.8-flash", label: "gemini-3.8-flash — high thinking (default)" },
+        { value: "gemini-3.6-flash", label: "gemini-3.6-flash — high thinking" },
+      ];
+      const README_MODEL_LABEL = {
+        "gemini-3.8-flash": "gemini-3.8-flash (high thinking)",
+        "gemini-3.6-flash": "gemini-3.6-flash (high thinking)",
+      };
+      const README_MODEL_DEFAULT = "gemini-3.8-flash";
+      const modelName = (id) => README_MODEL_LABEL[id] || str(id) || "model not reported";
+      // A rate limit cools down that one model's check button and nothing else.
+      const coolUntil = {};
+      const coolLeft = (model) => {
+        const ms = (coolUntil[model] || 0) - Date.now();
+        return ms > 0 ? Math.ceil(ms / 1000) : 0;
+      };
 
       function normalizeMark(v) {
         if (!v || typeof v !== "object") return null;
@@ -427,7 +454,21 @@
                 .filter((x) => x.line)
                 .slice(0, 10)
             : [],
-          coverage: rows(v.coverage, ["point", "covered", "quote", "missing"]),
+          coverage: (Array.isArray(v.coverage) ? v.coverage : [])
+            .filter((x) => x && typeof x === "object")
+            .map((x) => ({
+              point: str(x.point),
+              // An older or broken entry has no verdict, and says Not checked rather than a guess.
+              verdict: ["covered", "weak", "not"].includes(x.verdict) ? x.verdict : "",
+              shows: str(x.shows),
+              quotes: Array.isArray(x.quotes) ? x.quotes.map(str).filter(Boolean) : [],
+              heading: str(x.heading),
+              better: str(x.better),
+            })),
+          needYou: (Array.isArray(v.needYou) ? v.needYou : [])
+            .filter((x) => x && typeof x === "object")
+            .map((x) => ({ id: str(x.id), point: str(x.point) }))
+            .filter((x) => x.point),
           evidence: rows(v.evidence, ["quote", "how", "why"]),
           snap: v.snap && typeof v.snap === "object" ? snapOf(v.snap, v.snap.text) : null,
           suggest: v.suggest && typeof v.suggest === "object" ? { status: str(v.suggest.status), reason: str(v.suggest.reason), proof: str(v.suggest.proof) } : null,
@@ -438,13 +479,16 @@
         if (!v || typeof v !== "object") return null;
         const l = v.links && typeof v.links === "object" ? v.links : {};
         const num = (n) => (Number.isFinite(Number(n)) ? Math.max(0, Math.floor(Number(n))) : 0);
+        const img = v.images && typeof v.images === "object" ? v.images : {};
         return {
           source: v.source === "paste" ? "paste" : "github",
           section: str(v.section),
           sectionTitle: str(v.sectionTitle),
           commit: str(v.commit),
+          model: str(v.model),
           at: str(v.at),
           chars: num(v.chars),
+          images: { total: num(img.total), badges: num(img.badges), shown: num(img.shown) },
           links: {
             checked: num(l.checked),
             skipped: num(l.skipped),
@@ -654,12 +698,15 @@
           }
         }
         if (!r.ok || !j || j.error) {
+          const said = j && typeof j.error === "string" ? j.error : "";
           const msg =
-            (j && j.error) ||
+            said ||
             (r.status === 404
               ? "api/analyze.js was not found. It has to be deployed with the page."
-              : "The server sent an unexpected reply (" + r.status + ").");
-          throw Object.assign(new Error(msg), { status: r.status });
+              : r.status === 504 || r.status === 408
+                ? "The server took too long to answer, so the check timed out. Nothing was changed. Try again."
+                : "The server sent an unexpected reply (" + r.status + ").");
+          throw Object.assign(new Error(msg), { status: r.status, body: j || null });
         }
         return j;
       }
@@ -695,9 +742,14 @@
           d.append(errP);
           const row = el("div", "dlgrow");
           let done = false;
+          let holdTimer = null;
           const finish = (v) => {
             if (done) return;
             done = true;
+            if (holdTimer) {
+              clearInterval(holdTimer);
+              holdTimer = null;
+            }
             if (d.open) d.close();
             d.remove();
             resolve(v);
@@ -735,12 +787,31 @@
             finish(null);
           });
           document.body.append(d);
+          // A pop-up may hold its main button for a while: the reason says why, and the button
+          // comes back by itself when the reason goes away. Nothing is submitted while it is held.
+          const hold = () => (typeof cfg.hold === "function" ? String(cfg.hold(read()) || "") : "");
           const sync = () => {
-            if (primary) primary.disabled = !valid();
-            if (errP.textContent && valid()) errP.textContent = "";
+            const held = hold();
+            if (primary) primary.disabled = !valid() || Boolean(held);
+            if (held) errP.textContent = held;
+            else if (errP.textContent && valid()) errP.textContent = "";
+            if (held && !holdTimer)
+              holdTimer = setInterval(() => {
+                if (!d.open) {
+                  clearInterval(holdTimer);
+                  holdTimer = null;
+                  return;
+                }
+                sync();
+              }, 500);
+            if (!held && holdTimer) {
+              clearInterval(holdTimer);
+              holdTimer = null;
+            }
           };
           for (const k in inputs) {
             inputs[k].oninput = sync;
+            inputs[k].onchange = sync;
             inputs[k].onkeydown = (ev) => {
               if (ev.key === "Enter" && !ev.shiftKey && inputs[k].tagName === "INPUT") {
                 ev.preventDefault();
@@ -1647,7 +1718,7 @@
           el(
             "p",
             "muted",
-            "The AI reads the whole README and marks every item in one section: In README: Yes, Partly, No or Not needed, with a quote or what is missing. Only README readiness items can also be set to Passed, Failed or Can't verify. A status you set yourself is never changed.",
+            "The AI reads the whole README and judges by meaning, not by keywords: In README: Yes, Partly, No or Not needed, with a quote or what is missing. A rubric point or a submission requirement is Covered, Weak or Not covered, with what the README shows: Weak never passes, you decide. Only README readiness items can also be set to Passed, Failed or Can't verify. A status you set yourself is never changed.",
           ),
         );
         const row = el("div", "row");
@@ -1678,10 +1749,22 @@
           const p = el("p", "checklast");
           let t = "Last check: " + (CHECK_SOURCES[last.source] || "GitHub README");
           if (last.source === "github") t += " at commit " + (last.commit || "unknown");
+          if (last.model) t += " · " + modelName(last.model);
           t += " · " + (last.sectionTitle || last.section) + " · " + (fmtWhen(last.at) || "time unknown");
           p.textContent = t;
           if (last.section) p.append(goBtn());
           body.append(p);
+          if (last.images.total)
+            body.append(
+              el(
+                "p",
+                "muted checkimg",
+                "Images in the README: " +
+                  last.images.shown +
+                  (last.images.badges ? " (badges left out: " + last.images.badges + ")" : "") +
+                  ".",
+              ),
+            );
           if (last.links.checked || last.links.failures.length)
             body.append(
               el(
@@ -1748,7 +1831,7 @@
         const defSec = secs.some((s) => s.key === "readme") ? "readme" : secs[0].key;
         const r = await popup({
           title: "Check my README",
-          text: "One section is sent per request, with the whole README. Pick which README to read and which section to check.",
+          text: "One section is sent per request, with the whole README. Pick which README to read, which model reads it and which section to check.",
           fields: [
             {
               key: "source",
@@ -1759,6 +1842,7 @@
                 { value: "paste", label: "My pasted draft — the README text in the My project tab" },
               ],
             },
+            { key: "model", label: "Model", value: README_MODEL_DEFAULT, options: README_MODELS },
             {
               key: "section",
               label: "Section to check",
@@ -1766,18 +1850,36 @@
               options: secs.map((s) => ({ value: s.key, label: s.title + " (" + s.n + ")" })),
             },
           ],
+          // A model that just hit a rate limit is held back, and only that model is: the other
+          // one can be picked and checked at once.
+          hold: (v) => {
+            const left = coolLeft(v.model);
+            return left
+              ? "Gemini rate limit for " +
+                  v.model +
+                  ": wait " +
+                  left +
+                  "s. Pick the other model to check now, or wait."
+              : "";
+          },
           buttons: [
             { value: "go", label: "Check this README", kind: "primary" },
             { value: "__cancel", label: "Cancel", default: true },
           ],
         });
         if (!r) return;
-        await runReadmeCheck(r.inputs.source === "paste" ? "paste" : "github", r.inputs.section, btn, msg);
+        await runReadmeCheck(
+          r.inputs.source === "paste" ? "paste" : "github",
+          r.inputs.section,
+          r.inputs.model,
+          btn,
+          msg,
+        );
       }
 
       const AI_DONE = ["pass", "fail", "cannot"];
 
-      async function runReadmeCheck(source, secKey, btn, msg) {
+      async function runReadmeCheck(source, secKey, model, btn, msg) {
         const c = entry.content;
         const sec = SECTIONS.find((s) => s.key === secKey);
         const items = sec ? boxList(c, secKey) : [];
@@ -1800,17 +1902,29 @@
           must: c.project.must,
           fn: c.project.fn,
         };
-        const points = boxList(c, "rubric").map((b) => ({ id: b.id, text: b.text }));
+        const chosen = README_MODELS.some((m) => m.value === model) ? model : README_MODEL_DEFAULT;
+        const points = boxList(c, "rubric").map((b) => ({ id: b.id, text: b.text, you: b.you === true }));
+        // The submission requirement items are checked point by point by their own coverage item.
+        const reqPoints = boxList(c, "submission").map((b) => ({ id: b.id, text: b.text, you: b.you === true }));
         if (btn) btn.disabled = true;
-        sayCheck(msg, source === "github" ? "Reading the GitHub README with AI…" : "Reading your pasted draft with AI…", false);
+        sayCheck(
+          msg,
+          (source === "github" ? "Reading the GitHub README" : "Reading your pasted draft") +
+            " with AI, " +
+            modelName(chosen) +
+            "…",
+          false,
+        );
         let j;
         try {
           j = await analyze({
             mode: "readme",
             source,
             section: secKey,
+            model: chosen,
             items: items.map((b) => ({ id: b.id, text: b.text, you: b.you === true })),
             points,
+            reqPoints,
             fields: facts,
             brief: {
               rubric: c.brief.rubric.trim(),
@@ -1820,10 +1934,27 @@
           });
         } catch (e) {
           if (btn) btn.disabled = false;
-          sayCheck(msg, "Nothing was changed. " + e.message, true);
+          const b = e && e.body && typeof e.body === "object" ? e.body : {};
+          const lim = b.rateLimit && typeof b.rateLimit === "object" ? b.rateLimit : null;
+          const wait = lim && Number.isFinite(Number(lim.waitSeconds)) ? Math.floor(Number(lim.waitSeconds)) : 0;
+          // A rate limit cools down that model's check button, and only that model's. Earlier
+          // results and the last check stay exactly as they were.
+          if (e.status === 429 && b.model) {
+            if (wait > 0) coolUntil[b.model] = Date.now() + wait * 1000;
+            else if (lim && lim.scope === "minute") coolUntil[b.model] = Date.now() + 60000;
+          }
+          const more =
+            e.status === 429 && wait > 0
+              ? " Wait " + wait + "s before checking with " + b.model + " again, or use the other model now."
+              : e.status === 504
+                ? " Check again when the README check can answer."
+                : "";
+          sayCheck(msg, "Nothing was changed. " + e.message + more, true);
           return;
         }
         if (btn) btn.disabled = false;
+        // The model answered, so any wait this model had is over.
+        delete coolUntil[chosen];
         if (!entry || entry.content !== c) return;
         if (j.tooLong) {
           sayCheck(msg, "Nothing was checked. " + (j.message || "The README is too long to send in full."), true);
@@ -1857,7 +1988,22 @@
                   .slice(0, 10)
               : [],
             coverage: Array.isArray(r.coverage)
-              ? r.coverage.filter((x) => x && typeof x === "object").map((x) => ({ point: str(x.point), covered: x.covered === true, quote: str(x.quote), missing: str(x.missing) }))
+              ? r.coverage
+                  .filter((x) => x && typeof x === "object")
+                  .map((x) => ({
+                    point: str(x.point),
+                    verdict: ["covered", "weak", "not"].includes(x.verdict) ? x.verdict : "",
+                    shows: str(x.shows),
+                    quotes: Array.isArray(x.quotes) ? x.quotes.map(str).filter(Boolean) : [],
+                    heading: str(x.heading),
+                    better: str(x.better),
+                  }))
+              : [],
+            needYou: Array.isArray(r.needYou)
+              ? r.needYou
+                  .filter((x) => x && typeof x === "object")
+                  .map((x) => ({ id: str(x.id), point: str(x.point) }))
+                  .filter((x) => x.point)
               : [],
             evidence: Array.isArray(r.evidence)
               ? r.evidence.filter((x) => x && typeof x === "object").map((x) => ({ quote: str(x.quote), how: str(x.how), why: str(x.why) }))
@@ -1902,8 +2048,11 @@
           section: secKey,
           sectionTitle: sec.title,
           commit: str(j.commit),
+          // The model the server says really ran, never the one the page hoped for.
+          model: str(j.model),
           at,
           chars: j.chars,
+          images: j.images,
           links,
         });
         markDirty();
@@ -1912,6 +2061,7 @@
           "Checked " +
           CHECK_SOURCES[source] +
           (source === "github" && j.commit ? " at commit " + j.commit : "") +
+          (c.readmeCheck.model ? " with " + modelName(c.readmeCheck.model) : "") +
           " for " +
           sec.title +
           ": " +
@@ -2374,11 +2524,38 @@
           box.append(ul);
         }
         if (mk.coverage && mk.coverage.length) {
-          const ul = el("ul", "aialist");
-          for (const c of mk.coverage)
-            ul.append(
-              el("li", null, c.point + " — " + (c.covered ? "covered: “" + c.quote + "”" : "not covered" + (c.missing ? ": " + c.missing : ""))),
+          const ul = el("ul", "aialist covlist");
+          for (const c of mk.coverage) {
+            const li = el("li", "cov " + (c.verdict || "not"));
+            li.append(
+              el(
+                "div",
+                "covhead",
+                c.point +
+                  " — " +
+                  (c.verdict === "covered"
+                    ? "Covered"
+                    : c.verdict === "weak"
+                      ? "Weak: you decide"
+                      : c.verdict === "not"
+                        ? "Not covered"
+                        : "Not checked"),
+              ),
             );
+            if (c.shows) li.append(el("div", "covshows", "What the README shows: " + c.shows));
+            if (c.quotes && c.quotes.length)
+              li.append(el("div", "covquotes", c.quotes.map((q) => "“" + q + "”").join(" ")));
+            if (c.heading) li.append(el("div", "covheading", "Section: " + c.heading));
+            if (c.better) li.append(el("div", "covbetter", "What would make it stronger: " + c.better));
+            ul.append(li);
+          }
+          box.append(ul);
+        }
+        // Things a README cannot show: handed to the reader, never counted as covered.
+        if (mk.needYou && mk.needYou.length) {
+          box.append(el("div", "ainote", "A README cannot show these — you check them:"));
+          const ul = el("ul", "aialist needyou");
+          for (const n of mk.needYou) ul.append(el("li", null, n.point));
           box.append(ul);
         }
         if (mk.evidence && mk.evidence.length) {
