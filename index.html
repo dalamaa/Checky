@@ -2,9 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Submission Ledger</title>
+    <title>Checky</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Check a hackathon entry against what the event asked for, one box at a time, and save each entry on its own." />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -422,6 +423,11 @@
         app.textContent = "";
         app.append(node);
         window.scrollTo(0, 0);
+      };
+      // The browser tab follows the screen: "Checky" on unlock, "My entries · Checky" on the list,
+      // and "<entry name> · Checky" inside an entry.
+      const setTitle = (page) => {
+        document.title = page ? page + " · Checky" : "Checky";
       };
       const fmtTime = (iso) => {
         const d = new Date(iso);
@@ -944,6 +950,7 @@
         panel.append(st);
         box.append(panel);
         show(box);
+        setTitle("");
         inp.focus();
         panel.onsubmit = async (ev) => {
           ev.preventDefault();
@@ -1147,6 +1154,7 @@
         }
         draw();
         show(w);
+        setTitle("My entries");
       }
 
       // ---- Screen 3: one entry ----
@@ -1278,6 +1286,7 @@
 
         selectTab(activeTab);
         show(w);
+        setTitle(entry.name);
         paintSave();
       }
       function field(host, label, opts) {
