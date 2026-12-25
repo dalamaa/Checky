@@ -153,6 +153,15 @@
       .covhead { font-weight: 600; color: var(--ink); }
       .cov.weak .covhead { color: #8a5a00; }
       .cov.not .covhead { color: var(--red); }
+      /* Stage 4: a rubric point or rubric item shows a score: 0/2, 1/2 or 2/2. */
+      .cov.s0 .covhead { color: var(--red); }
+      .cov.s1 .covhead { color: #8a5a00; }
+      .cov.s2 .covhead { color: var(--green); }
+      .covtotal { margin-top: 0.35rem; font-size: 0.88rem; font-weight: 700; color: var(--ink); }
+      .scorebox { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+      .tag.score { color: var(--green-dark); background: var(--green-soft); border-color: var(--green); font-weight: 700; }
+      button.meaning { min-height: 0; padding: 0.2rem 0.6rem; font-size: 0.8rem; font-weight: 600; border-color: var(--green); color: var(--green-dark); background: var(--green-soft); }
+      button.meaning[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--cream); }
       .covshows, .covquotes, .covheading, .covbetter { margin-top: 0.1rem; }
       .covquotes { font-style: italic; }
       .checklast { margin: 0.5rem 0 0; font-size: 0.9rem; font-weight: 600; }
@@ -389,6 +398,8 @@
           project: {},
           sections: {},
           boxes: {},
+          // Points and items you pressed "I checked it: meaningful" on: 2/2, saved with the score.
+          meaning: {},
           readmeCheck: null,
         };
         for (const f of PROJECT_FIELDS) c.project[f[0]] = "";
@@ -457,6 +468,7 @@
           coverage: (Array.isArray(v.coverage) ? v.coverage : [])
             .filter((x) => x && typeof x === "object")
             .map((x) => ({
+              id: str(x.id),
               point: str(x.point),
               // An older or broken entry has no verdict, and says Not checked rather than a guess.
               verdict: ["covered", "weak", "not"].includes(x.verdict) ? x.verdict : "",
@@ -538,6 +550,13 @@
           };
         }
         out.readmeCheck = normalizeCheck(src.readmeCheck);
+        // A 2/2 you set keeps the README and the wording it was set for, so it can go Out of date.
+        const mn = src.meaning && typeof src.meaning === "object" ? src.meaning : {};
+        for (const k in mn) {
+          const v = mn[k];
+          if (!v || typeof v !== "object" || !v.snap || typeof v.snap !== "object") continue;
+          out.meaning[k] = { at: str(v.at), snap: snapOf(v.snap, v.snap.text) };
+        }
         return out;
       }
 
@@ -1718,7 +1737,7 @@
           el(
             "p",
             "muted",
-            "The AI reads the whole README and judges by meaning, not by keywords: In README: Yes, Partly, No or Not needed, with a quote or what is missing. A rubric point or a submission requirement is Covered, Weak or Not covered, with what the README shows: Weak never passes, you decide. Only README readiness items can also be set to Passed, Failed or Can't verify. A status you set yourself is never changed.",
+            "The AI reads the whole README and judges by meaning, not by keywords: In README: Yes, Partly, No or Not needed, with a quote or what is missing. Each rubric item and each rubric point gets a score: 0/2 when the README does not mention it, 1/2 when the AI found a mention, and 2/2 only when you press “I checked it: meaningful”. The AI never gives more than 1/2, and the total is your readiness score, not the judges'. A submission requirement is Covered, Weak or Not covered. Only README readiness items can also be set to Passed, Failed or Can't verify. A status you set yourself is never changed.",
           ),
         );
         const row = el("div", "row");
@@ -1991,6 +2010,7 @@
               ? r.coverage
                   .filter((x) => x && typeof x === "object")
                   .map((x) => ({
+                    id: str(x.id),
                     point: str(x.point),
                     verdict: ["covered", "weak", "not"].includes(x.verdict) ? x.verdict : "",
                     shows: str(x.shows),
@@ -2013,6 +2033,12 @@
           };
           rec.mark = one;
           n[mark || "none"]++;
+          // "Shows how each rubric point is met" is scored, not judged: it is Failed when any point
+          // is 0/2, the AI never passes it, and it passes when every point is 2/2 from you.
+          if (scoresRubric(b) && one.coverage.length) {
+            applyCovStatus(b);
+            continue;
+          }
           let st = AI_DONE.includes(r.status) ? r.status : "";
           if (st && b.you && st === "pass") st = "cannot";
           if (!st) {
@@ -2472,6 +2498,113 @@
         return !sameSnap(mk.snap, snapOf(entry.content.project, b.text));
       }
 
+      // ---- Readiness scores: 0/2, 1/2 or 2/2 ----
+      // 0/2: the README does not mention it. 1/2: the AI found a mention. 2/2: only when you press
+      // "I checked it: meaningful" on that point, and you can undo it. The AI and the server never
+      // give more than 1/2. A 2/2 is saved with the entry and goes Out of date when the README
+      // text, repo link, core pitch, must-have points, sponsor function or the wording changes.
+      const scoreText = (n) => n + "/2";
+      const scoreTitle =
+        "0/2: the README does not mention it. 1/2: the AI found a mention. 2/2: you checked it: meaningful.";
+      const meaningKey = (id, text) => str(id) + "|" + sameWording(text);
+      // The README readiness item that scores the rubric points one by one.
+      const scoresRubric = (b) =>
+        b.seckey === "readme" && /how each rubric point is met/i.test(String(b.text || ""));
+      const meaningOf = (id, text) => {
+        const all = entry && entry.content && entry.content.meaning;
+        const m = all ? all[meaningKey(id, text)] : null;
+        return m && m.snap ? m : null;
+      };
+      const meaningStale = (id, text) => {
+        const m = meaningOf(id, text);
+        return Boolean(m) && !sameSnap(m.snap, snapOf(entry.content.project, text));
+      };
+      // What the AI gave: 1 when it found a mention, 0 when the README does not mention it.
+      const mentionOf = (verdict) => (verdict === "covered" || verdict === "weak" ? 1 : 0);
+      // One rubric point inside "Shows how each rubric point is met".
+      const pointScore = (c) => {
+        const base = mentionOf(c && c.verdict);
+        return base && meaningOf(c.id, c.point) ? 2 : base;
+      };
+      // One rubric item in the Rubric section, scored from its In README mark.
+      const itemScore = (b, mk) => {
+        const base = mentionOf(
+          mk && mk.mark === "yes" ? "covered" : mk && mk.mark === "partly" ? "weak" : "",
+        );
+        return base && meaningOf(b.id, b.text) ? 2 : base;
+      };
+      function toggleMeaningful(id, text) {
+        const c = entry.content;
+        if (!c.meaning || typeof c.meaning !== "object") c.meaning = {};
+        const key = meaningKey(id, text);
+        if (c.meaning[key]) delete c.meaning[key];
+        else c.meaning[key] = { at: new Date().toISOString(), snap: snapOf(c.project, text) };
+        markDirty();
+      }
+      // One score on screen: the number, the button that sets 2/2 and takes it back, and Out of date.
+      function scoreEl(id, text, score, redraw) {
+        const box = el("span", "scorebox");
+        const tag = el("span", "tag score", scoreText(score));
+        tag.title = scoreTitle;
+        box.append(tag);
+        if (score === 1 || score === 2) {
+          const on = score === 2;
+          const btn = el("button", "small meaning", on ? "Undo" : "I checked it: meaningful");
+          btn.type = "button";
+          btn.setAttribute("aria-pressed", String(on));
+          btn.title = on
+            ? "Take back your 2/2 and go back to 1/2."
+            : "Set this point to 2/2: you checked it and it is meaningful.";
+          btn.onclick = () => {
+            toggleMeaningful(id, text);
+            if (typeof redraw === "function") redraw();
+          };
+          box.append(btn);
+        }
+        if (meaningOf(id, text) && meaningStale(id, text)) {
+          const stale = el("span", "tag stale", "Out of date");
+          stale.title =
+            "The README text, repo link, pitch, must-have points, sponsor function or the wording changed since you set this to 2/2.";
+          box.append(stale);
+        }
+        return box;
+      }
+      // "Shows how each rubric point is met" is Failed when any point is 0/2. The AI never passes
+      // it: it passes when every point is 2/2 from you.
+      function applyCovStatus(b) {
+        const rec = ensureBox(entry.content, b.id);
+        const mk = rec.mark;
+        if (!mk || !Array.isArray(mk.coverage) || !mk.coverage.length) return;
+        // A status you set yourself is never changed: only the pass your own 2/2s make is worked
+        // out here, and it goes away again when you undo a 2/2.
+        if (rec.status && rec.by === "you" && rec.status !== "pass") return;
+        const scores = mk.coverage.map((c) => pointScore(c));
+        const zeros = scores.filter((s) => s === 0).length;
+        const ones = scores.filter((s) => s === 1).length;
+        if (zeros) {
+          rec.status = "fail";
+          rec.by = "ai";
+          rec.reason =
+            zeros +
+            " of " +
+            scores.length +
+            " rubric points are 0/2. It passes when every point is 2/2 from you.";
+        } else if (!ones) {
+          rec.status = "pass";
+          rec.by = "you";
+          rec.reason = "Every rubric point is 2/2: you checked each one as meaningful.";
+        } else {
+          rec.status = "cannot";
+          rec.by = "ai";
+          rec.reason =
+            ones +
+            " of " +
+            scores.length +
+            " rubric points have a mention (1/2). Press I checked it: meaningful on every point to pass this item.";
+        }
+        markDirty();
+      }
+
       // The three items about excuses, hype or old plans are checked by their quoted lines, not by
       // a mark: their block shows the status, its reason and the quoted lines only. An "In README"
       // mark and any warning about a quote or about missing text never appear on them. Like the
@@ -2501,6 +2634,12 @@
           if ((mk.mark === "partly" || mk.mark === "no") && mk.missing) t += " · Missing: " + mk.missing;
           line.textContent = t;
           box.append(line);
+          // A rubric item is a judging criterion, so it shows a score too: 0/2, 1/2 or 2/2.
+          if (
+            b.seckey === "rubric" &&
+            (mk.mark === "yes" || mk.mark === "partly" || mk.mark === "no")
+          )
+            box.append(scoreEl(b.id, b.text, itemScore(b, mk), () => drawChecklist(b.id)));
         }
         if (markStale(b, mk)) {
           const tag = el("span", "tag stale", "Out of date");
@@ -2524,24 +2663,54 @@
           box.append(ul);
         }
         if (mk.coverage && mk.coverage.length) {
-          const ul = el("ul", "aialist covlist");
-          for (const c of mk.coverage) {
-            const li = el("li", "cov " + (c.verdict || "not"));
-            li.append(
+          // The rubric points get a score each: 0/2, 1/2 or 2/2. The total is your readiness score,
+          // not the judges': only the 2/2s you set yourself can make it pass.
+          const scored = scoresRubric(b);
+          if (scored) {
+            let got = 0;
+            for (const c of mk.coverage) got += pointScore(c);
+            box.append(
               el(
                 "div",
-                "covhead",
-                c.point +
-                  " — " +
-                  (c.verdict === "covered"
-                    ? "Covered"
-                    : c.verdict === "weak"
-                      ? "Weak: you decide"
-                      : c.verdict === "not"
-                        ? "Not covered"
-                        : "Not checked"),
+                "covtotal",
+                "Your readiness score: " +
+                  got +
+                  "/" +
+                  mk.coverage.length * 2 +
+                  ". This is your readiness score, not the judges'.",
               ),
             );
+          }
+          const ul = el("ul", "aialist covlist");
+          for (const c of mk.coverage) {
+            const li = scored
+              ? el("li", "cov scored s" + pointScore(c))
+              : el("li", "cov " + (c.verdict || "not"));
+            if (scored) {
+              const head = el("div", "covhead", c.point + " — ");
+              head.append(
+                scoreEl(c.id, c.point, pointScore(c), () => {
+                  applyCovStatus(b);
+                  drawChecklist(b.id);
+                }),
+              );
+              li.append(head);
+            } else
+              li.append(
+                el(
+                  "div",
+                  "covhead",
+                  c.point +
+                    " — " +
+                    (c.verdict === "covered"
+                      ? "Covered"
+                      : c.verdict === "weak"
+                        ? "Weak: you decide"
+                        : c.verdict === "not"
+                          ? "Not covered"
+                          : "Not checked"),
+                ),
+              );
             if (c.shows) li.append(el("div", "covshows", "What the README shows: " + c.shows));
             if (c.quotes && c.quotes.length)
               li.append(el("div", "covquotes", c.quotes.map((q) => "“" + q + "”").join(" ")));

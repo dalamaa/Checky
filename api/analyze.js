@@ -871,7 +871,7 @@ function readmeAnswer(out, ctx) {
       // The facts the server can check, and nothing more: the quotes must be in the README, a
       // heading the AI names must be a real heading, and a point answered without those parts
       // never counts as covered. Whether the meaning is met is the AI's judgement.
-      const shape = (c, label) => {
+      const shape = (c, label, pid) => {
         // A point asks for a section when its wording says so, and also when the AI itself offers a
         // heading for it: either way that heading has to be real and about the subject asked for.
         const asksSection = /\b(?:sections?|headings?)\b/i.test(label) || Boolean(c.heading);
@@ -956,7 +956,10 @@ function readmeAnswer(out, ctx) {
         }
         if (verdict !== "covered" && !better)
           better = "The AI did not say what would make it stronger.";
-        return { point: label, verdict, shows, quotes, heading, better };
+        // The score the page shows for a rubric point: 0/2 when the README does not mention it, 1/2
+        // when the AI found a mention. Only the reader can make a point 2/2, so the AI and the
+        // server never send more than 1.
+        return { id: pid || "", point: label, verdict, score: verdict === "not" ? 0 : 1, shows, quotes, heading, better };
       };
       const list = [];
       const addPoint = (p) => {
@@ -967,8 +970,10 @@ function readmeAnswer(out, ctx) {
         );
         if (!parts.length) {
           list.push({
+            id: p.id,
             point: p.text,
             verdict: "not",
+            score: 0,
             shows: "",
             quotes: [],
             heading: "",
@@ -982,13 +987,13 @@ function readmeAnswer(out, ctx) {
             parts.length > 1 && c.point && keyOf(c.point) !== keyOf(p.text)
               ? p.text + " — " + c.point
               : p.text;
-          list.push(shape(c, label));
+          list.push(shape(c, label, p.id));
         }
       };
       if (given.length) {
         for (const p of given) if (!p.you) addPoint(p);
       } else {
-        for (const c of rawCov) if (c.point) list.push(shape(c, c.point));
+        for (const c of rawCov) if (c.point) list.push(shape(c, c.point, c.id));
       }
       // A point handed to the reader is not also counted as a coverage line.
       const needKeys = need.map((n) => keyOf(n.point));
@@ -1010,6 +1015,37 @@ function readmeAnswer(out, ctx) {
               : forSub
                 ? "Make the submission requirement items first, then check again."
                 : "Paste the rubric or make the rubric items first, then check again.";
+        return res;
+      }
+      // Rubric points are scored 0/2, 1/2 or 2/2: 0/2 when the README does not mention the point,
+      // 1/2 when the AI found a mention. Only the reader can make a point 2/2, so the AI never
+      // passes this item: it is Failed when any point is 0/2, and it passes when every point is
+      // 2/2 from the reader. Submission requirements keep Covered, Weak and Not covered.
+      if (!forSub) {
+        const missed = kept.filter((c) => c.score === 0);
+        const found = kept.filter((c) => c.score === 1);
+        res.mark = missed.length === 0 ? "yes" : missed.length === kept.length ? "no" : "partly";
+        res.missing = missed.length
+          ? missed.length + " of " + kept.length + " rubric points are 0/2."
+          : "";
+        res.status = missed.length ? "fail" : "cannot";
+        res.quote = res.mark === "no" ? "" : found.length ? found[0].quotes[0] || "" : "";
+        res.reason = missed.length
+          ? missed.length +
+            " of " +
+            kept.length +
+            " rubric points are 0/2: " +
+            missed
+              .slice(0, 3)
+              .map((c) => c.point)
+              .join("; ") +
+            (missed.length > 3 ? "; and " + (missed.length - 3) + " more." : ".") +
+            " The AI never passes this item: it passes when every point is 2/2 from you."
+          : "The AI never passes this item: all " +
+            kept.length +
+            (kept.length === 1 ? " rubric point has" : " rubric points have") +
+            " a mention (1/2). It passes when every point is 2/2 from you.";
+        res.proof = missed.length ? missed[0].better || "0/2: " + missed[0].point : "";
         return res;
       }
       const weak = kept.filter((c) => c.verdict === "weak");
