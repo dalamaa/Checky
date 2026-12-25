@@ -85,7 +85,8 @@
       .unlock { max-width: 22rem; margin: 0 auto; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 1.5rem 1.1rem 4rem; }
       .unlock .panel { margin-top: 1rem; }
       .entries { margin-top: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); max-height: 34rem; overflow-y: auto; }
-      .entry { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; padding: 0.85rem 1rem; border-top: 1px solid var(--line); }
+      /* Look: entry list rows, section headers and checklist rows carry about a third less padding. */
+      .entry { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; padding: 0.57rem 0.67rem; border-top: 1px solid var(--line); }
       .entry:first-child { border-top: 0; }
       .entry-main { min-width: 12rem; flex: 1; }
       .progress { font-size: 0.92rem; color: var(--grey); margin: 0.15rem 0 0.3rem; }
@@ -112,15 +113,16 @@
       .verdict.rejected strong { color: var(--red); }
       .verdict.not-ready strong { color: var(--amber); }
       .sec { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); margin: 1rem 0; overflow: hidden; scroll-margin-top: 7rem; }
-      .sec-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.6rem; background: var(--green-soft); }
-      .fold { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; border: 0; background: none; text-align: left; padding: 0.3rem 0.4rem; color: var(--green-dark); font-size: 1rem; min-height: 2.4rem; }
+      .sec-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.33rem 0.4rem; background: var(--green-soft); }
+      .fold { flex: 1; display: flex; align-items: center; gap: 0.5rem; border: 0; background: none; text-align: left; padding: 0.2rem 0.27rem; color: var(--green-dark); font-size: 1rem; min-height: 2.5rem; }
       .fold:hover { background: none; text-decoration: underline; }
-      .fold > span:first-child::after { content: " ▸"; font-size: 0.8em; opacity: 0.7; }
-      .fold[aria-expanded="true"] > span:first-child::after { content: " ▾"; }
-      .count { font-size: 0.85rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
+      /* Look: one clear "v" chevron at the right of each section header: down when closed, up when open. */
+      .chev { flex: none; width: 0.55rem; height: 0.55rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-20%) rotate(45deg); }
+      .fold[aria-expanded="true"] .chev { transform: translateY(20%) rotate(-135deg); }
+      .count { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
       .sec-body { padding: 0.2rem 0.85rem 0.9rem; }
       .sec-hint { color: var(--grey); font-size: 0.88rem; margin: 0.5rem 0 0; }
-      .item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; padding: 0.4rem 0 0.4rem 0.55rem; border-left: 4px solid transparent; }
+      .item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; padding: 0.27rem 0 0.27rem 0.37rem; border-left: 4px solid transparent; }
       .item + .item { border-top: 1px solid var(--line); }
       .item.pass { border-left-color: var(--green); }
       .item.fail { border-left-color: var(--red); }
@@ -235,17 +237,6 @@
           title: "Rubric / what judges want",
           hint: "Starts empty. Use Make checkboxes with AI on the What judges want tab, or type one item below for each thing the rubric asks for.",
           boxes: [],
-        },
-        {
-          key: "approach",
-          title: "Approach to solution",
-          hint: "At least one item here must be Passed before the entry can be Ready.",
-          boxes: [
-            "A new solution to an age-old problem.",
-            "Responds to a change in demographics.",
-            "Responds to a change in an industry.",
-            "Technical depth.",
-          ],
         },
         {
           key: "sponsor",
@@ -591,7 +582,7 @@
       }
       function statsOf(c) {
         let passed = 0, failed = 0, counted = 0, marked = 0, proofs = 0, notdone = 0, cannot = 0, na = 0;
-        let approachPass = false, rejected = false, blocked = false;
+        let rejected = false, blocked = false;
         for (const s of SECTIONS) {
           for (const b of boxList(c, s.key)) {
             const rec = c.boxes[b.id] || {};
@@ -605,21 +596,21 @@
             counted++;
             if (st === "pass") {
               passed++;
-              if (s.key === "approach") approachPass = true;
             } else if (st === "fail") {
               failed++;
               if (s.key === "match" || s.key === "sponsor") rejected = true;
             } else if (st === "cannot") cannot++;
             else notdone++;
-            if (s.key !== "approach" && st !== "pass") blocked = true;
+            // Every section now counts: any item that is not Passed or Not relevant blocks Ready.
+            if (st !== "pass") blocked = true;
           }
         }
-        const ready = !rejected && !blocked && approachPass;
+        const ready = !rejected && !blocked;
         const verdict = rejected ? "Rejected" : ready ? "Ready" : "Not ready";
         const pastes = [c.brief.rubric, c.brief.requirements, c.brief.sponsor]
           .concat(PROJECT_FIELDS.map((f) => c.project[f[0]]))
           .filter((v) => String(v || "").trim()).length;
-        return { passed, failed, counted, marked, proofs, notdone, cannot, na, approachPass, rejected, blocked, ready, verdict, pastes };
+        return { passed, failed, counted, marked, proofs, notdone, cannot, na, rejected, blocked, ready, verdict, pastes };
       }
 
       function sectionStats(c, key) {
@@ -1712,13 +1703,12 @@
           if (hasFail("sponsor")) where.push("Sponsor tech");
           return "An item is Failed in " + where.join(" and ") + ". Fix it, or tick it if it now passes.";
         }
-        if (s.verdict === "Ready") return "Every item is Passed or Not relevant, and at least one item in Approach to solution is Passed.";
+        if (s.verdict === "Ready") return "Every item is Passed or Not relevant.";
         const bits = [];
         if (s.notdone) bits.push(s.notdone + " still Not done");
         if (s.cannot) bits.push(s.cannot + " Can't verify");
         if (s.failed) bits.push(s.failed + " Failed");
         let t = bits.length ? bits.join(", ") + "." : "";
-        if (!s.approachPass) t += (t ? " " : "") + "Approach to solution needs at least one Passed item.";
         if (!t) t = "Nothing is Passed yet.";
         return t;
       }
@@ -2110,6 +2100,44 @@
         drawChecklist();
       }
 
+      // One "copy this text" block: a button, a status line and the text in a box when the
+      // clipboard is blocked, so nothing is lost. No AI call.
+      function copyBlock(title, desc, makeText) {
+        const frag = document.createDocumentFragment();
+        frag.append(el("h2", null, title));
+        frag.append(el("p", "muted", desc));
+        const row = el("div", "row");
+        const btn = el("button", "primary", title);
+        btn.type = "button";
+        const msg = el("span", "status");
+        msg.setAttribute("role", "status");
+        const box = el("label", "promptbox");
+        box.hidden = true;
+        box.append(el("span", "lbl", "Prompt text"));
+        const area = el("textarea");
+        area.readOnly = true;
+        box.append(area);
+        btn.onclick = async () => {
+          const text = makeText();
+          try {
+            await navigator.clipboard.writeText(text);
+            msg.className = "status";
+            msg.textContent = "Copied. Paste it into your coding AI.";
+            box.hidden = true;
+          } catch (e) {
+            area.value = text;
+            box.hidden = false;
+            area.focus();
+            area.select();
+            msg.className = "status";
+            msg.textContent = "Copying was blocked. The text is in the box below: select it and copy it by hand.";
+          }
+        };
+        row.append(btn, msg);
+        frag.append(row, box);
+        return frag;
+      }
+
       function drawChecklist(focusId, focusAdd) {
         const host = checkHost;
         if (!host) return;
@@ -2127,37 +2155,20 @@
         );
         host.append(banner);
         host.append(readmeCheckEl());
-        host.append(el("h2", null, "Copy check prompt"));
-        host.append(el("p", "muted", "Gives your coding AI the rubric, the requirements, the sponsor tech and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself."));
-        const copyRow = el("div", "row");
-        const copyBtn = el("button", "primary", "Copy check prompt");
-        copyBtn.type = "button";
-        const copyMsg = el("span", "status");
-        copyMsg.setAttribute("role", "status");
-        const promptBox = el("label", "promptbox");
-        promptBox.hidden = true;
-        promptBox.append(el("span", "lbl", "Prompt text"));
-        const promptArea = el("textarea");
-        promptArea.readOnly = true;
-        promptBox.append(promptArea);
-        copyBtn.onclick = async () => {
-          const text = checkPrompt();
-          try {
-            await navigator.clipboard.writeText(text);
-            copyMsg.className = "status";
-            copyMsg.textContent = "Copied. Paste it into your coding AI.";
-            promptBox.hidden = true;
-          } catch (e) {
-            promptArea.value = text;
-            promptBox.hidden = false;
-            promptArea.focus();
-            promptArea.select();
-            copyMsg.className = "status";
-            copyMsg.textContent = "Copying was blocked. The text is in the box below: select it and copy it by hand.";
-          }
-        };
-        copyRow.append(copyBtn, copyMsg);
-        host.append(copyRow, promptBox);
+        host.append(
+          copyBlock(
+            "Copy check prompt",
+            "Gives your coding AI the rubric, the requirements, the sponsor tech and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself.",
+            checkPrompt,
+          ),
+        );
+        host.append(
+          copyBlock(
+            "Copy rules for coding AI",
+            "Gives your coding AI the rules it must follow, then what you typed for the core pitch, must-haves, sponsor function, judging rubric, submission requirements and sponsor tech. No AI call. Paste it into your AI to make RULES.md.",
+            rulesPrompt,
+          ),
+        );
         for (const sec of SECTIONS) host.append(sectionEl(sec));
         if (focusId) {
           const moreSel = '[data-more="' + focusId + '"]';
@@ -2189,6 +2200,10 @@
         fold.setAttribute("aria-controls", "sec-" + sec.key);
         fold.append(el("span", null, sec.title));
         fold.append(el("span", "count", ss.p + " of " + ss.n + " passed"));
+        // The one chevron at the right: it points down when closed and up when open.
+        const chev = el("span", "chev");
+        chev.setAttribute("aria-hidden", "true");
+        fold.append(chev);
         top.append(fold);
         if (list.length) {
           const selBtn = el("button", "small", "Select");
@@ -2839,6 +2854,31 @@
         markDirty();
         drawChecklist();
       }
+      // Copy rules for coding AI: the instruction, then the saved text exactly as typed, under
+      // these six headings. A field with nothing in it says "Not given". No AI call.
+      const RULES_INSTRUCTION =
+        "Create RULES.md from the text below, word for word. Do not summarise, soften or add rules. Ask me about anything unclear, then stop. Never edit RULES.md unless I ask. Before each coding task, read it and say if my request goes outside it. When I ask for a drift check, mark each rule Met, Weak or Not met, with a file and line.";
+      const RULES_HEADINGS = [
+        ["Core pitch and benefit", "project", "pitch"],
+        ["Must-haves", "project", "must"],
+        ["Sponsor function", "project", "fn"],
+        ["Judging rubric", "brief", "rubric"],
+        ["Submission requirements", "brief", "requirements"],
+        ["Sponsor tech", "brief", "sponsor"],
+      ];
+      function rulesPrompt() {
+        const c = entry.content;
+        const t = [RULES_INSTRUCTION];
+        for (const [heading, where, key] of RULES_HEADINGS) {
+          const raw = c[where][key];
+          const text = String(raw == null ? "" : raw);
+          t.push("");
+          t.push(heading + ":");
+          t.push(text.trim() ? text : "Not given");
+        }
+        return t.join("\n");
+      }
+
       function checkPrompt() {
         const c = entry.content;
         const b = c.brief;
