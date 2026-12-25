@@ -424,12 +424,14 @@ const NEED_YOU_MAX = 20;
 const COVER_VERDICTS = ["covered", "weak", "not"];
 
 // A heading the AI names is a fact the server can check: it has to be a real heading in the README,
-// as a # heading or one underlined with === or ---. The words have to be the heading's own words.
+// as a # heading or one underlined with === or ---. The whole heading text has to be the same,
+// ignoring case, formatting and punctuation: a heading that only contains those words is a
+// different heading, so "BeforeYouBuy" never matches "How CoinGecko powers BeforeYouBuy".
 function headingOf(readme, said) {
   const want = quoteKey(String(said || "").replace(/^\s*#{1,6}\s*/, ""));
   if (!want) return "";
-  const same = (head) =>
-    Boolean(head) && (keyOf(head) === keyOf(want) || sameQuote(head, want));
+  const key = (s) => keyOf(bareMd(s));
+  const same = (head) => Boolean(head) && key(head) === key(want);
   const lines = String(readme || "").split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
     const m = lines[i].match(/^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/);
@@ -443,6 +445,38 @@ function headingOf(readme, said) {
     }
   }
   return "";
+}
+
+// Words that only hold a requirement together and never name its subject, such as "how", "is" and
+// "used" in "How Solana is used". They never decide whether a heading is about that subject.
+const SUBJECT_SKIP =
+  /^(?:a|an|the|and|or|but|nor|of|in|on|at|to|for|with|by|from|into|about|as|is|are|was|were|be|been|being|has|have|had|do|does|did|how|what|when|where|which|who|whom|whose|why|it|its|this|that|these|those|there|their|they|them|we|our|us|i|my|you|your|not|no|yes|if|then|than|so|too|very|also|just|only|more|most|much|many|all|any|each|every|some|one|two|three|four|five|six|seven|eight|nine|ten|use|used|uses|using|show|shows|shown|showing|explain|explains|explained|explaining|describe|describes|described|describing|cover|covers|covered|covering|include|includes|included|including|mention|mentions|mentioned|contain|contains|contained|containing|having|make|makes|made|making|give|gives|given|list|lists|listed|readme|repo|repository|section|sections|subsection|heading|headings|part|parts|titled|called|named|project|app|application|document|doc|docs|page|text|file|code|requirement|requirements|point|points|item|items|clearly|clear|good|great|well|proper|properly|brief|briefly|short|full|fully|new|old)$/i;
+
+// The subject words a point names, such as "Solana" in "How Solana is used".
+function subjectWords(label) {
+  return tidy(String(label || "").replace(/[^A-Za-z0-9]+/g, " "))
+    .split(" ")
+    .filter((w) => w && w.length > 1 && !/^\d+$/.test(w) && !SUBJECT_SKIP.test(w));
+}
+
+// A required section that names a subject is only covered under a heading that mentions that
+// subject. A heading about something else is Weak: you decide, never Covered. Whole heading words
+// are joined up first, so case, formatting and punctuation never hide the subject.
+function headingNamesSubject(heading, label) {
+  const words = subjectWords(label);
+  if (!words.length) return true;
+  const tokens = squash(bareMd(heading))
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const runs = new Set();
+  for (let i = 0; i < tokens.length; i += 1) {
+    let run = "";
+    for (let j = i; j < tokens.length; j += 1) {
+      run += tokens[j];
+      runs.add(run);
+    }
+  }
+  return words.some((w) => runs.has(keyOf(w)));
 }
 
 // Images in the README, with badges left out: a badge is a small status picture, not a screenshot.
@@ -474,6 +508,69 @@ function countImages(readme) {
   };
   const badges = all.filter(isBadge).length;
   return { total: all.length, badges, shown: all.length - badges };
+}
+
+// A requirement that gives a number of screenshots or GIFs ("two to four") is checked against the
+// images the README really has, with badges left out. Null when the wording gives no number.
+const NUM_WORD = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
+};
+const NUM_WORD_RE =
+  /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\b/g;
+const SHOT_RE = /\bscreenshots?\b|\bscreen[\s-]?shots?\b|\bgifs?\b/i;
+
+function imageRange(text) {
+  const d = squash(String(text || "")).replace(NUM_WORD_RE, (w) => String(NUM_WORD[w]));
+  const shot = SHOT_RE.exec(d);
+  if (!shot) return null;
+  const shotStart = shot.index;
+  const shotEnd = shot.index + shot[0].length;
+  // A number counts only when it sits near the word for these pictures, never one far away that
+  // is about something else. The nearest one wins, and a range beats the numbers inside it.
+  const found = [];
+  const look = (re, read, rank) => {
+    const one = new RegExp(re.source, "g");
+    let m;
+    while ((m = one.exec(d)) !== null) {
+      const end = m.index + m[0].length;
+      const gap =
+        end <= shotStart ? shotStart - end : m.index >= shotEnd ? m.index - shotEnd : 0;
+      found.push({ ...read(m), gap, rank });
+    }
+  };
+  look(/\bbetween\s+(\d+)\s+and\s+(\d+)\b/, (m) => ({
+    min: Math.min(+m[1], +m[2]),
+    max: Math.max(+m[1], +m[2]),
+  }), 0);
+  look(/\b(\d+)\s*(?:to|through|-|–|—)\s*(\d+)\b/, (m) => ({
+    min: Math.min(+m[1], +m[2]),
+    max: Math.max(+m[1], +m[2]),
+  }), 1);
+  look(/\b(?:at least|no fewer than|no less than|minimum(?: of)?)\s+(\d+)\b/, (m) => ({
+    min: +m[1],
+    max: null,
+  }), 2);
+  look(/\b(?:at most|no more than|up to|maximum(?: of)?)\s+(\d+)\b/, (m) => ({
+    min: null,
+    max: +m[1],
+  }), 3);
+  look(/\b(\d+)\b/, (m) => ({ min: +m[1], max: +m[1] }), 4);
+  if (!found.length) return null;
+  found.sort((a, b) => a.gap - b.gap || a.rank - b.rank);
+  return found[0].gap > 60 ? null : found[0];
 }
 
 const README_SYSTEM = [
@@ -567,6 +664,8 @@ function readmeAnswer(out, ctx) {
     return t && isQuoted(readme, t) ? t : "";
   };
   const textOf = (v) => tidy(v).slice(0, ITEM_MAX);
+  // The images the README really has, with badges left out, for any requirement that gives a number.
+  const images = countImages(readme);
 
   return items.map((it) => {
     const res = {
@@ -773,7 +872,9 @@ function readmeAnswer(out, ctx) {
       // heading the AI names must be a real heading, and a point answered without those parts
       // never counts as covered. Whether the meaning is met is the AI's judgement.
       const shape = (c, label) => {
-        const asksSection = /\b(?:sections?|headings?)\b/i.test(label);
+        // A point asks for a section when its wording says so, and also when the AI itself offers a
+        // heading for it: either way that heading has to be real and about the subject asked for.
+        const asksSection = /\b(?:sections?|headings?)\b/i.test(label) || Boolean(c.heading);
         let verdict = c.verdict;
         let shows = c.shows;
         let better = c.better;
@@ -796,6 +897,18 @@ function readmeAnswer(out, ctx) {
               if (verdict === "covered") verdict = "weak";
               better =
                 (better ? better + " " : "") + "The README has no heading for this section.";
+            } else if (!headingNamesSubject(heading, label)) {
+              // A section the point asks for by name is only covered under a heading about that
+              // same subject: a heading about something else is Weak: you decide, never Covered.
+              if (verdict === "covered") verdict = "weak";
+              better =
+                (better ? better + " " : "") +
+                "The heading “" +
+                heading +
+                "” does not mention " +
+                subjectWords(label).slice(0, 4).join(", ") +
+                ", so this section is " +
+                (verdict === "weak" ? "Weak: you decide." : "Not covered.");
             }
           }
           if (!quotes.length) {
@@ -811,6 +924,34 @@ function readmeAnswer(out, ctx) {
                   "The AI gave no quote from the README for this point.";
               }
             }
+          }
+        }
+        // A requirement that gives a number of screenshots or GIFs is checked with the images the
+        // README really has, with badges left out: outside that range is Not covered.
+        const want = imageRange(label);
+        if (want) {
+          const has = images.shown;
+          const inside =
+            (want.min == null || has >= want.min) && (want.max == null || has <= want.max);
+          const span =
+            want.min != null && want.max != null
+              ? want.min === want.max
+                ? String(want.min)
+                : want.min + " to " + want.max
+              : want.min != null
+                ? "at least " + want.min
+                : "at most " + want.max;
+          const count =
+            "The README has " + has + (has === 1 ? " image" : " images") + " with badges left out, ";
+          if (inside) {
+            shows = (shows ? shows + " " : "") + count + "inside the " + span + " asked for.";
+          } else {
+            verdict = "not";
+            shows = (shows ? shows + " " : "") + count + "and the requirement asks for " + span + ".";
+            better =
+              "The README needs " +
+              span +
+              " screenshots or GIFs, and badges are not counted.";
           }
         }
         if (verdict !== "covered" && !better)
