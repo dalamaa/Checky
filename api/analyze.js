@@ -297,7 +297,7 @@ const MAKE_SYSTEM = [
   "Make one item for every judging criterion, judging lens, eligibility rule and disqualification rule the event sets for the submission, even when it is not worded as \"must\": a question, a topic, a heading or a single word still becomes an item.",
   "text: one short sentence, at most 20 words, that a person can check: what the submission must have, do, show or avoid.",
   "source: the exact sentence copied word for word from the text the item came from. Never write a sentence that is not in that text.",
-  "section: rubric for the judging rubric and its judging lenses, submission for the submission requirements (including eligibility and disqualification rules), sponsor for the sponsor tech.",
+  "section: rubric for the judging rubric and its judging lenses, submission for the submission requirements (including eligibility and disqualification rules), sponsor for the sponsor integration.",
   "Never make items out of prizes, award amounts, tracks, project ideas, example apps, schedules or sponsor marketing.",
   "If the pasted text already covers a rule, do not also return it from a link. Pasted text wins any conflict.",
   "Return an empty items list when nothing applies.",
@@ -585,7 +585,7 @@ const README_SYSTEM = [
   "Judge hedging, apologies, excuses and defensive claims by meaning, not by a word list. Hedging: might, aims to, hopefully, should work, plans to. Apologies or excuses: only a prototype, due to time, not finished yet. Defensive claims nobody asked about: no mock data here, real, not simulated, this is not just another dashboard. Never flag a plain factual limit such as 'Runs on devnet only'.",
   "lookLines: only for the item about excuses, hedging or apologies. Copy each line that mentions something simulated, mocked, hard-coded, a placeholder, unfinished or limited, word for word from the README, up to 10, with an empty list when there are none. These lines are not faults: they never fail the item and are only shown so the reader can decide. Never move a hedge, apology, excuse or defensive claim out of badLines into lookLines. Use an empty lookLines list for every other item.",
   "coverage: only for the item about showing how each rubric point is met or how each submission requirement is met. One entry per point: its id when ids are given, its point text, shows, verdict, quotes, heading and better.",
-  "Read the whole README and judge by meaning, never by keywords: decide what the project really does from the whole README. A point about meaningful use of Solana, or of any sponsor tech, is judged from what the project really does across the whole README, never from a passing mention of its name.",
+  "Read the whole README and judge by meaning, never by keywords: decide what the project really does from the whole README. A point about meaningful use of Solana, or of any sponsor integration, is judged from what the project really does across the whole README, never from a passing mention of its name.",
   "shows: one or two sentences on what the README actually shows for this point, in plain words.",
   "verdict: covered when the README really shows the point and you can quote it; weak when it is only a passing mention, a restated requirement, a claim with no proof, or only part of the point; not when the README does not show it. A passing mention or a restated requirement is always weak. Weak never passes, so do not use covered for it.",
   "A requirement with more than one part is judged part by part: give each part its own entry with the same id, and judge each part on its own.",
@@ -1202,7 +1202,7 @@ export default async function handler(req, res) {
       };
       const rubric = pasteOf("Rubric or grading", b.rubric);
       const requirements = pasteOf("Submission requirements", b.requirements);
-      const sponsorText = pasteOf("Sponsor tech", b.sponsor);
+      const sponsorText = pasteOf("Sponsor integration", b.sponsor);
       const givenUrls = (Array.isArray(eventLinks) ? eventLinks : [])
         .map((u) => String(u || "").trim())
         .filter(Boolean);
@@ -1210,7 +1210,7 @@ export default async function handler(req, res) {
       cuts.extraLinks = givenUrls.length - urls.length;
       if (!rubric && !requirements && !sponsorText && !urls.length)
         return res.status(400).json({
-          error: "Paste the rubric, the submission requirements or the sponsor tech first.",
+          error: "Paste the rubric, the submission requirements or the sponsor integration first.",
         });
 
       // Event links are optional context: a link that cannot be read is reported, not hidden.
@@ -1234,7 +1234,7 @@ export default async function handler(req, res) {
           (rubric || "(not given)") +
           "\n\nSUBMISSION REQUIREMENTS (pasted):\n" +
           (requirements || "(not given)") +
-          "\n\nSPONSOR TECH (pasted):\n" +
+          "\n\nSPONSOR INTEGRATION (pasted):\n" +
           (sponsorText || "(not given)") +
           "\n\nEVENT LINK PAGE TEXT:\n" +
           (linkTexts.length
@@ -1469,7 +1469,7 @@ export default async function handler(req, res) {
         (rubricText || "(not given)") +
         "\nSUBMISSION REQUIREMENTS (pasted): " +
         (clip(b.requirements, PASTE_MAX) || "(not given)") +
-        "\nSPONSOR TECH (pasted): " +
+        "\nSPONSOR INTEGRATION (pasted): " +
         (clip(b.sponsor, PASTE_MAX) || "(not given)") +
         "\nRUBRIC POINTS (checklist items):" +
         (points.length

@@ -206,30 +206,23 @@
     <div id="app"></div>
     <script>
       // One "*" at the start of a box means only a person can pass it.
+      // A null box is a retired slot: it keeps its number, so no other item's id moves. No item
+      // carries that id any more, so anything saved for it is ignored and never counted.
+      // ["id", "text"] is an item with its own id: the merged items start unmarked this way.
       const SECTIONS = [
         {
-          key: "match",
-          title: "Match gate",
+          key: "project",
+          title: "Project check",
           hint: "If any item here is Failed, the entry is Rejected.",
           boxes: [
-            "The README says the same thing as the core pitch.",
-            "The app really does it, from start to finish.",
-            "Every feature the README claims works in the app.",
-            "*The demo video shows that same job.",
-            "The named sponsor function is what makes it happen.",
-            "Nothing was dropped, swapped or added without my approval.",
-            "The core pitch appears unchanged at the top of the README.",
-            "Every must-have point is in the README and clearly explained.",
-          ],
-        },
-        {
-          key: "scope",
-          title: "Intention and scope",
-          hint: "",
-          boxes: [
-            "One sentence says who it helps, what they can do and what pain it removes.",
-            "Every must-have feature is built.",
-            "No extra feature pulls attention from the main job.",
+            "The app does its main job from start to finish.",
+            "Every must-have is built, and everything the README claims works.",
+            "Nothing was added, dropped or swapped without my approval.",
+            "*Someone new can use the live app without help.",
+            "*A fresh copy runs using only the README steps.",
+            "Errors say what went wrong, and \"Success\" shows only when it really happened.",
+            "Nothing is faked: simulated data is labelled, and any payment is real on testnet or mainnet.",
+            "*Judges can try the app in the browser with no install, using sample data or a demo account, and see it really work.",
           ],
         },
         {
@@ -240,33 +233,20 @@
         },
         {
           key: "sponsor",
-          title: "Sponsor tech",
+          title: "Sponsor integration",
           hint: "If any item here is Failed, the entry is Rejected.",
           boxes: [
-            "The app runs the vital function named, not just any part of the sponsor's tool.",
-            "Clicking the main button runs that function.",
-            "It is in the main workflow.",
+            // The first three items are one now, so it has a new id and starts unmarked.
+            ["sponsor.10", "The main button runs the named sponsor function in the main workflow, not just any part of the tool."],
+            null,
+            null,
             "*Without it, the core benefit is impossible or the app breaks.",
-            "What shows on screen comes from its real response.",
-            "It is never faked or simulated.",
+            // The real-response and never-faked items are one now, with a new id: unmarked.
+            ["sponsor.11", "What shows on screen comes from its real response, never faked or simulated."],
+            null,
             "*A real receipt exists on testnet, mainnet or the sponsor's dashboard.",
             "The README links to that receipt and the exact code.",
             "The README shows before and after using it, why it matters, with proof.",
-          ],
-        },
-        {
-          key: "app",
-          title: "App readiness",
-          hint: "",
-          boxes: [
-            "*A stranger finishes the main flow without help.",
-            "*\"Try it\" works with a throwaway wallet or demo account on the real service.",
-            "*A fresh copy runs using only the README steps.",
-            "Payments move real value on testnet or mainnet, with a transaction link and the full flow.",
-            "Other simulated data is used only where the test needs it, and is clearly labelled.",
-            "When something fails, the screen says what went wrong.",
-            "\"Success\" shows only after real confirmation.",
-            "*Protection is shown before, during and after.",
           ],
         },
         {
@@ -328,15 +308,17 @@
             "Shows who is most affected and what it costs them.",
             "Shows what the solution does about it.",
             "*Shows proof of the tech working.",
-            "Shows the core benefit is impossible without the sponsor tech.",
-            "Shows before and after adding the sponsor tech.",
+            "Shows the core benefit is impossible without the sponsor integration.",
+            "Shows before and after adding the sponsor integration.",
             "*Shows the tech in a real workflow.",
             "*The video matches the app as it works now.",
           ],
         },
       ];
 
-      const NOTES = { "app.4": "Not relevant if no payments." };
+      // Hints shown inside a row, by item id. The old "Not relevant if no payments." hint went
+      // with the payments item it belonged to; nothing carries a note now.
+      const NOTES = {};
 
       const STATUSES = [
         { v: "", label: "Not done" },
@@ -349,7 +331,7 @@
       const PROJECT_FIELDS = [
         ["pitch", "Core pitch", true, "One sentence: who it helps, what they can do and what pain it removes."],
         ["must", "Must-have points (one per line)", true, "One point per line. These are sent with the README check."],
-        ["fn", "Sponsor function", false, "The one vital function of the sponsor tech that the app cannot work without."],
+        ["fn", "Sponsor function", false, "The one vital function of the sponsor integration that the app cannot work without."],
         ["readme", "README text", true, "Paste your README here."],
         ["repo", "Repo link", false, "https://github.com/..."],
         ["live", "Live link", false, "https://..."],
@@ -502,6 +484,17 @@
         };
       }
 
+      // The three sections that became Project check. Items you added yourself in them move into
+      // Project check with their own ids, so they keep their statuses. The built-in ids of those
+      // sections belong to no item any more, so the statuses saved under them are ignored.
+      const RETIRED_SECTIONS = ["match", "scope", "app"];
+      const addedOf = (one) =>
+        Array.isArray(one.added)
+          ? one.added
+              .filter((a) => a && typeof a.id === "string" && typeof a.text === "string")
+              .map((a) => ({ id: a.id, text: a.text, source: str(a.source) }))
+          : [];
+
       function normalizeContent(c) {
         const out = blankContent();
         const src = c && typeof c === "object" ? c : {};
@@ -516,12 +509,12 @@
         const secs = src.sections && typeof src.sections === "object" ? src.sections : {};
         for (const s of SECTIONS) {
           const one = secs[s.key] && typeof secs[s.key] === "object" ? secs[s.key] : {};
+          const moved =
+            s.key === "project"
+              ? RETIRED_SECTIONS.map((k) => addedOf(secs[k] && typeof secs[k] === "object" ? secs[k] : {}))
+              : [];
           out.sections[s.key] = {
-            added: Array.isArray(one.added)
-              ? one.added
-                  .filter((a) => a && typeof a.id === "string" && typeof a.text === "string")
-                  .map((a) => ({ id: a.id, text: a.text, source: str(a.source) }))
-              : [],
+            added: addedOf(one).concat(...moved),
             removed: Array.isArray(one.removed) ? one.removed.filter((x) => typeof x === "string") : [],
             next: Number.isFinite(Number(one.next)) && Number(one.next) > 0 ? Math.floor(Number(one.next)) : 1,
           };
@@ -551,16 +544,27 @@
         return out;
       }
 
+      // A retired slot (null) shows nothing and keeps its number, so the ids of the items after it
+      // never move. An item with its own id (["id", "text"]) is used by a merged item, which then
+      // starts unmarked because no saved status was ever kept under that id.
       const builtIn = (key) =>
-        SECTIONS.find((x) => x.key === key).boxes.map((raw, i) => ({
-          id: key + "." + (i + 1),
-          seckey: key,
-          built: true,
-          you: raw[0] === "*",
-          text: raw.replace(/^\*/, ""),
-          note: NOTES[key + "." + (i + 1)] || "",
-          source: "",
-        }));
+        SECTIONS.find((x) => x.key === key)
+          .boxes.map((raw, i) => {
+            if (raw == null) return null;
+            const own = Array.isArray(raw);
+            const id = own ? raw[0] : key + "." + (i + 1);
+            const text = own ? raw[1] : raw;
+            return {
+              id,
+              seckey: key,
+              built: true,
+              you: text[0] === "*",
+              text: text.replace(/^\*/, ""),
+              note: NOTES[id] || "",
+              source: "",
+            };
+          })
+          .filter(Boolean);
 
       function boxList(c, key) {
         const sec = c.sections[key];
@@ -598,7 +602,7 @@
               passed++;
             } else if (st === "fail") {
               failed++;
-              if (s.key === "match" || s.key === "sponsor") rejected = true;
+              if (s.key === "project" || s.key === "sponsor") rejected = true;
             } else if (st === "cannot") cannot++;
             else notdone++;
             // Every section now counts: any item that is not Passed or Not relevant blocks Ready.
@@ -1236,7 +1240,7 @@
             markDirty();
           },
         });
-        field(host, "Sponsor tech", {
+        field(host, "Sponsor integration", {
           multiline: true,
           value: c.brief.sponsor,
           placeholder: "Paste what the sponsor asks for, or write the sponsor tool's name",
@@ -1381,7 +1385,7 @@
           msg.textContent = text;
         };
         if (!brief.rubric && !brief.requirements && !brief.sponsor && !links.length) {
-          say(true, "Paste the rubric, the submission requirements or the sponsor tech first.");
+          say(true, "Paste the rubric, the submission requirements or the sponsor integration first.");
           return;
         }
         btn.disabled = true;
@@ -1699,8 +1703,8 @@
       function verdictWhy(s) {
         if (s.verdict === "Rejected") {
           const where = [];
-          if (hasFail("match")) where.push("Match gate");
-          if (hasFail("sponsor")) where.push("Sponsor tech");
+          if (hasFail("project")) where.push("Project check");
+          if (hasFail("sponsor")) where.push("Sponsor integration");
           return "An item is Failed in " + where.join(" and ") + ". Fix it, or tick it if it now passes.";
         }
         if (s.verdict === "Ready") return "Every item is Passed or Not relevant.";
@@ -2158,14 +2162,14 @@
         host.append(
           copyBlock(
             "Copy check prompt",
-            "Gives your coding AI the rubric, the requirements, the sponsor tech and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself.",
+            "Gives your coding AI the rubric, the requirements, the sponsor integration and every item's wording. No ticks, statuses or reasons. Paste it into your AI, then set the items yourself.",
             checkPrompt,
           ),
         );
         host.append(
           copyBlock(
             "Copy rules for coding AI",
-            "Gives your coding AI the rules it must follow, then what you typed for the core pitch, must-haves, sponsor function, judging rubric, submission requirements and sponsor tech. No AI call. Paste it into your AI to make RULES.md.",
+            "Gives your coding AI the rules it must follow, then what you typed for the core pitch, must-haves, sponsor function, judging rubric, submission requirements and sponsor integration. No AI call. Paste it into your AI to make RULES.md.",
             rulesPrompt,
           ),
         );
@@ -2864,7 +2868,7 @@
         ["Sponsor function", "project", "fn"],
         ["Judging rubric", "brief", "rubric"],
         ["Submission requirements", "brief", "requirements"],
-        ["Sponsor tech", "brief", "sponsor"],
+        ["Sponsor integration", "brief", "sponsor"],
       ];
       function rulesPrompt() {
         const c = entry.content;
@@ -2893,7 +2897,7 @@
         t.push("- Items marked (you) can only be checked by a person: answer them FAIL or CAN'T VERIFY, never PASS.");
         t.push("- At the end, list anything that was built but not asked for.");
         t.push("");
-        t.push("Sponsor tech:");
+        t.push("Sponsor integration:");
         t.push(b.sponsor.trim() || "(not given)");
         t.push("");
         t.push("Submission requirements (pasted):");
